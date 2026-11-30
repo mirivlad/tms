@@ -6,7 +6,7 @@
 
 - **Dashboard** — counters, status distribution, upcoming deadlines, overdue and stale tasks, projects, teams and a daily tip. Undated tasks do not appear in the upcoming-deadline list. Related copies of a status are grouped, with links to their individual project scopes.
 - **Tasks** — dense table with sorting, filters, pagination, quick view and bulk actions.
-- **Board** — Kanban columns by status with drag-and-drop.
+- **Board** — Kanban columns by status with drag-and-drop. All projects includes unassigned tasks and groups related statuses. A card may move only to a status in its own project workflow.
 - **Calendar** — tasks by planned time and deadline; tasks with neither date can use creation date in the corresponding mode.
 
 ## Creating and editing tasks
@@ -31,7 +31,7 @@ History stores human-readable snapshots of changed metadata so later renaming a 
 
 An existing task can contain a lightweight ordered checklist. Checklist items are deliberately smaller than tasks: each item has only text, completion state and position. Use a separate task when a step needs its own deadline, status, assignee or discussion.
 
-Checklist items can be added, renamed, marked complete/incomplete, reordered and deleted from the task edit page. The task list and Kanban cards show compact progress such as `2/5` when a checklist exists. Checklist changes are written to the task Activity history and use exactly the same personal/project/team authorization as the parent task.
+Checklist items can be added, renamed, marked complete/incomplete, reordered and deleted from the task edit page. The task list and Kanban cards show compact progress such as `2/5` when a checklist exists. The task preview has a collapsible checklist with progress and completion controls. Checklist changes are written to the task Activity history and use exactly the same personal/project/team authorization as the parent task.
 
 ## Saved task views
 
@@ -53,7 +53,7 @@ Only the task author manages recurrence. Team-project members can continue worki
 
 Clicking a task title in the list, on the board, in the calendar or dashboard opens the same task preview. Use its Edit action for the full edit form.
 
-Create a project when several tasks need shared context. Tasks may stay unassigned (**No project**) or belong to a personal or team-owned project. Project filters are available in the task list, board and calendar, and a project page shows the tasks that belong to it, their completion progress and upcoming/overdue deadline counts.
+Create a project when several tasks need shared context. Tasks may stay unassigned (**No project**) or belong to a personal or team-owned project. Project filters are available in the task list, board and calendar, and a project page shows the tasks that belong to it, their completion progress and upcoming/overdue deadline counts. Click a status to open its filtered task list.
 
 Each project has its own task statuses and custom fields. Team Leads manage team-project settings; all current team members can work with the project's tasks and files. Personal projects remain private to their owner.
 

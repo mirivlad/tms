@@ -62,11 +62,27 @@ fi
 board_status_id=$(db "SELECT id FROM statuses WHERE project_id=$project_id AND show_on_board=1 AND is_completion=0 ORDER BY sort_order, id LIMIT 1")
 test -n "$board_status_id"
 db "UPDATE tasks SET status_id=$board_status_id WHERE id=$task_id"
+# Metadata smoke changes the personal default to a hidden completion status.
+# Use a visible personal status for the unassigned board fixture, too.
+loose_board_status_id=$(db "SELECT id FROM statuses WHERE user_id=$admin_id AND project_id IS NULL AND show_on_board=1 AND is_completion=0 ORDER BY sort_order, id LIMIT 1")
+test -n "$loose_board_status_id"
+db "UPDATE tasks SET status_id=$loose_board_status_id WHERE id=$loose_id"
 
 curl --fail --silent --get --cookie "$COOKIE_JAR" --data-urlencode "project=$project_id" "$BASE_URL/board" > /tmp/project-task-board.html
 grep -q 'Project smoke task' /tmp/project-task-board.html
 if grep -q 'Unassigned smoke task' /tmp/project-task-board.html; then
   echo 'Board project filter leaked an unassigned task.' >&2
+  exit 1
+fi
+
+curl --fail --silent --get --cookie "$COOKIE_JAR" --data-urlencode 'project=all' "$BASE_URL/board" > /tmp/project-task-board-all.html
+grep -q 'value="all" selected' /tmp/project-task-board-all.html
+grep -q 'Project smoke task' /tmp/project-task-board-all.html
+grep -q 'Unassigned smoke task' /tmp/project-task-board-all.html
+curl --fail --silent --get --cookie "$COOKIE_JAR" --data-urlencode 'project=none' "$BASE_URL/board" > /tmp/project-task-board-none.html
+grep -q 'Unassigned smoke task' /tmp/project-task-board-none.html
+if grep -q 'Project smoke task' /tmp/project-task-board-none.html; then
+  echo 'No-project board leaked a project task.' >&2
   exit 1
 fi
 

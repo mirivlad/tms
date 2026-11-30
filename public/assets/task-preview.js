@@ -10,6 +10,12 @@
     const customList = dialog.querySelector('[data-task-preview-custom-list]');
     const attachments = dialog.querySelector('[data-task-preview-attachments]');
     const attachmentList = dialog.querySelector('[data-task-preview-attachment-list]');
+    const checklist = dialog.querySelector('[data-task-preview-checklist]');
+    const checklistList = dialog.querySelector('[data-task-preview-checklist-list]');
+    const checklistProgress = dialog.querySelector('[data-task-preview-checklist-progress]');
+    const checklistError = dialog.querySelector('[data-task-preview-checklist-error]');
+    let activeTask = null;
+    let loadSequence = 0;
     const error = dialog.querySelector('[data-task-preview-error]');
     const edit = dialog.querySelector('[data-task-preview-edit]');
     const discussion = dialog.querySelector('[data-task-preview-discussion]');
@@ -106,6 +112,12 @@
         details.replaceChildren();
         customList.replaceChildren();
         custom.hidden = true;
+        checklist.open = false;
+        checklist.hidden = true;
+        checklistList.replaceChildren();
+        checklistProgress.textContent = '';
+        checklistError.hidden = true;
+        checklistError.textContent = '';
         attachmentList.replaceChildren();
         attachments.hidden = true;
         deleteForm.hidden = true;
@@ -142,15 +154,70 @@
         }
     };
 
+    const renderChecklist = (data, sequence) => {
+        if (!Array.isArray(data.checklist) || !data.checklist.length) return;
+        const showProgress = (progress) => {
+            const value = String(progress.completed) + '/' + String(progress.total);
+            if (sequence === loadSequence && dialog.open) checklistProgress.textContent = value;
+            document.querySelectorAll('[data-checklist-progress]').forEach(node => {
+                if (node.dataset.checklistProgress === String(data.id)) node.textContent = '☑ ' + value;
+            });
+        };
+        showProgress(data.checklist_progress);
+        for (const item of data.checklist) {
+            const row = document.createElement('li');
+            const label = document.createElement('label');
+            const input = document.createElement('input');
+            input.type = 'checkbox';
+            input.checked = item.completed === true;
+            const name = document.createElement('span');
+            name.textContent = item.text;
+            label.append(input, name);
+            row.append(label);
+            checklistList.append(row);
+            input.addEventListener('change', async () => {
+                const desired = input.checked;
+                const csrf = quickEditForm.querySelector('input[name="_csrf"]').value;
+                const controls = Array.from(checklistList.querySelectorAll('input'));
+                controls.forEach(control => control.disabled = true);
+                checklistError.hidden = true;
+                try {
+                    const response = await fetch('/tasks/' + encodeURIComponent(data.id) + '/checklist/' + encodeURIComponent(item.id) + '/toggle', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {Accept: 'application/json'},
+                        body: new URLSearchParams({_csrf: csrf, completed: desired ? '1' : '0'}),
+                    });
+                    if (!response.ok) throw new Error(labels.failed);
+                    const result = await response.json();
+                    input.checked = result.completed;
+                    showProgress(result.progress);
+                } catch {
+                    input.checked = !desired;
+                    if (sequence === loadSequence && dialog.open) {
+                        checklistError.textContent = labels.failed;
+                        checklistError.hidden = false;
+                    }
+                } finally {
+                    controls.forEach(control => control.disabled = false);
+                }
+            });
+        }
+        checklist.hidden = false;
+    };
+
     const open = async (taskId) => {
+        const sequence = ++loadSequence;
+        activeTask = taskId;
         reset();
-        dialog.showModal();
+        if (!dialog.open) dialog.showModal();
         try {
             const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
                 headers: {Accept: 'application/json'},
                 credentials: 'same-origin',
             });
             const data = await response.json();
+            if (sequence !== loadSequence || !dialog.open || activeTask !== taskId) return;
             if (!response.ok) throw new Error(data.error || labels.failed || 'Unable to load task.');
 
             title.textContent = data.title;
@@ -172,6 +239,7 @@
             addFact(labels.scheduledAt || 'Planned for', dateTime(data.scheduled_at));
             addFact(labels.deadline || 'Deadline', dateTime(data.deadline));
 
+            renderChecklist(data, sequence);
             if (Array.isArray(data.custom_fields) && data.custom_fields.length) {
                 for (const field of data.custom_fields) addCustomRow(field.name, field.value);
                 custom.hidden = false;
@@ -207,6 +275,7 @@
             deleteForm.action = data.delete_url;
             deleteForm.hidden = false;
         } catch (problem) {
+            if (sequence !== loadSequence || !dialog.open) return;
             error.textContent = problem instanceof Error ? problem.message : (labels.failed || 'Unable to load task.');
             error.hidden = false;
         }

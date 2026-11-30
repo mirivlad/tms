@@ -106,14 +106,32 @@ final class ChecklistController
             return $this->notFound($response);
         }
 
-        $completed = !$item->isCompleted;
-        $this->checklists->setCompleted($this->userId(), $task->id, $itemId, $completed);
-        $this->events->taskEvent(
-            $this->userId(),
-            $task,
-            $completed ? 'task.checklist_completed' : 'task.checklist_reopened',
-            ['checklist_item' => ['old' => null, 'new' => $item->text]],
-        );
+        $json = str_contains(strtolower($request->getHeaderLine('Accept')), 'application/json');
+        $body = $this->body($request);
+        $desired = $body['completed'] ?? null;
+        if ($json && !in_array($desired, ['0', '1'], true)) {
+            return $response->withStatus(422);
+        }
+        $completed = $json ? $desired === '1' : !$item->isCompleted;
+        if ($completed !== $item->isCompleted) {
+            if (!$this->checklists->setCompleted($this->userId(), $task->id, $itemId, $completed)) {
+                return $this->notFound($response);
+            }
+            $this->events->taskEvent(
+                $this->userId(),
+                $task,
+                $completed ? 'task.checklist_completed' : 'task.checklist_reopened',
+                ['checklist_item' => ['old' => null, 'new' => $item->text]],
+            );
+        }
+        if ($json) {
+            $items = $this->checklists->listForTask($this->userId(), $task->id);
+            $response->getBody()->write(json_encode([
+                'completed' => $completed,
+                'progress' => ['total' => count($items), 'completed' => count(array_filter($items, static fn ($row): bool => $row->isCompleted))],
+            ], JSON_THROW_ON_ERROR));
+            return $response->withHeader('Content-Type', 'application/json');
+        }
         return $this->redirect($response, $task->id);
     }
 

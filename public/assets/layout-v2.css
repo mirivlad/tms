@@ -273,7 +273,7 @@ label { gap: 5px; }
 }
 .overview-metrics > div:first-child { border-left: 0; }
 .overview-metrics strong { font-size: 1.15rem; }
-.overview-status-list > div,
+.overview-status-list > a,
 .team-project-overview-list > a { padding: 7px 2px; }
 .member-preview-grid { gap: 6px; }
 .member-preview-grid article { padding: 8px 10px; }
@@ -672,3 +672,14 @@ label { gap: 5px; }
 @media (max-width: 900px) {
     .overview-columns { grid-template-columns: minmax(0, 1fr); }
 }
+
+.board-column-name { display: grid; min-width: 0; gap: 2px; }
+.overview-status-list > a { color: var(--text); border-radius: 4px; }
+.overview-status-list > a:hover { background: var(--surface-2); color: var(--link); }
+.task-preview-checklist { border-top: 1px solid var(--border); padding-top: 12px; }
+.task-preview-checklist summary { cursor: pointer; font-weight: 700; }
+.task-preview-checklist summary span { color: var(--muted); font-weight: 500; margin-inline-start: 8px; }
+.task-preview-checklist ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.task-preview-checklist li label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; padding: 5px 0; cursor: pointer; overflow-wrap: anywhere; }
+.task-preview-checklist li input { margin-top: 3px; }
+.task-preview-checklist li input:checked + span { text-decoration: line-through; color: var(--muted); }
