@@ -137,7 +137,7 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         await statusLink.click();
         await page.waitForURL(/status_id=/);
         assert.equal(await page.locator('select[name=project]').inputValue(),projectId);
-        assert.equal(await page.locator('select[name=status_id]').inputValue(),String(originalStatus));
+        assert.equal(await page.locator('select[data-status-filter-select]').inputValue(),String(originalStatus));
         assert.equal(await page.locator('.task-title[data-task-preview="'+taskId+'"]').count(),1);
         assert.equal(await page.locator('.task-title[data-task-preview="'+looseId+'"]').count(),0);
         await page.goto('/projects/'+projectId);
