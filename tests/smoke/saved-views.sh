@@ -59,6 +59,8 @@ curl --silent --output /dev/null --dump-header "$headers2"   --cookie "$COOKIE_J
 location2=$(awk 'BEGIN{IGNORECASE=1} /^Location:/ {gsub("\r",""); print $2}' "$headers2" | tail -n1)
 second_id=${location2##*/}
 test -n "$second_id"
+none_location=$(curl --silent --output /dev/null --write-out '%{redirect_url}' --cookie "$COOKIE_JAR" "$BASE_URL/tasks/views/$second_id")
+printf '%s' "$none_location" | grep -q 'project=none'
 
 code=$(curl --silent --output /dev/null --write-out '%{http_code}'   --cookie "$COOKIE_JAR"   --data-urlencode "_csrf=$csrf"   "$BASE_URL/tasks/views/$second_id/default")
 test "$code" = "302"

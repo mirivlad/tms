@@ -61,6 +61,13 @@ final class SavedViewQueryTest extends TestCase
         self::assertArrayNotHasKey('evil', $query);
     }
 
+    public function testAllAndNoProjectScopesRemainDistinct(): void
+    {
+        $normalizer = new SavedViewQuery();
+        self::assertSame(['project' => 'none'], $normalizer->normalize(['project' => 'none']));
+        self::assertSame(['project' => 'all'], $normalizer->normalize(['project' => 'all']));
+    }
+
     public function testInvalidValuesAreDroppedInsteadOfStored(): void
     {
         $query = (new SavedViewQuery())->normalize([

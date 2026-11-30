@@ -156,7 +156,7 @@
 </section>
 
 {% if task %}
-    <section id="checklist" class="content-card checklist-card">
+    <section id="checklist" class="content-card form-card checklist-card">
         <div class="section-heading checklist-heading">
             <div>
                 <h2>{{ t('checklist.title') }}</h2>
@@ -303,7 +303,7 @@
 
 {% if task %}
     {% set attachments = task_attachments(task.id) %}
-    <section class="content-card attachment-card">
+    <section class="content-card form-card attachment-card">
         <div class="attachment-heading">
             <div>
                 <h2>{{ t('attachments.title') }}</h2>

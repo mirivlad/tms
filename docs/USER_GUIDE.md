@@ -4,7 +4,7 @@
 
 ## Main views
 
-- **Dashboard** — counters, status distribution, stale tasks and a daily tip.
+- **Dashboard** — counters, status distribution, upcoming deadlines, overdue and stale tasks, projects, teams and a daily tip. Undated tasks do not appear in the upcoming-deadline list. Related copies of a status are grouped, with links to their individual project scopes.
 - **Tasks** — dense table with sorting, filters, pagination, quick view and bulk actions.
 - **Board** — Kanban columns by status with drag-and-drop.
 - **Calendar** — tasks by planned time and deadline; tasks with neither date can use creation date in the corresponding mode.
@@ -31,7 +31,7 @@ History stores human-readable snapshots of changed metadata so later renaming a 
 
 An existing task can contain a lightweight ordered checklist. Checklist items are deliberately smaller than tasks: each item has only text, completion state and position. Use a separate task when a step needs its own deadline, status, assignee or discussion.
 
-Checklist items can be added, renamed, marked complete/incomplete, reordered and deleted from the task edit page. The task list shows compact progress such as `2/5` when a checklist exists. Checklist changes are written to the task Activity history and use exactly the same personal/project/team authorization as the parent task.
+Checklist items can be added, renamed, marked complete/incomplete, reordered and deleted from the task edit page. The task list and Kanban cards show compact progress such as `2/5` when a checklist exists. Checklist changes are written to the task Activity history and use exactly the same personal/project/team authorization as the parent task.
 
 ## Saved task views
 
@@ -51,7 +51,9 @@ Only the task author manages recurrence. Team-project members can continue worki
 
 ## Projects
 
-Create a project when several tasks need shared context. Tasks may stay unassigned (**No project**) or belong to a personal or team-owned project. Project filters are available in the task list, board and calendar, and a project page shows the tasks that belong to it.
+Clicking a task title in the list, on the board, in the calendar or dashboard opens the same task preview. Use its Edit action for the full edit form.
+
+Create a project when several tasks need shared context. Tasks may stay unassigned (**No project**) or belong to a personal or team-owned project. Project filters are available in the task list, board and calendar, and a project page shows the tasks that belong to it, their completion progress and upcoming/overdue deadline counts.
 
 Each project has its own task statuses and custom fields. Team Leads manage team-project settings; all current team members can work with the project's tasks and files. Personal projects remain private to their owner.
 
@@ -75,7 +77,7 @@ Use `@username` to notify a current member of the owning team. Direct replies no
 
 ## Filters and bulk work
 
-The task table supports filters by status, type, priority, customer, overdue state, date ranges and custom-field values. Task list and Calendar default to **No project**. In that scope the status filter shows personal statuses only; choosing a project switches the status list to that project's workflow, while **All projects** exposes all accessible statuses. The status list refreshes immediately when the project selector changes. Multiple status/type/priority values and status inversion are available where shown by the UI.
+The task table supports filters by status, type, priority, customer, overdue state, date ranges and custom-field values. The task list defaults to **All projects**, including unassigned tasks, unless a default Saved View was explicitly configured. Calendar retains its **No project** default. In that scope the status filter shows personal statuses only; choosing a project switches the status list to that project's workflow, while **All projects** exposes all accessible statuses. The status list refreshes immediately when the project selector changes. Multiple status/type/priority values and status inversion are available where shown by the UI.
 
 Select several tasks to apply supported bulk changes or delete them. Operations remain limited to tasks the signed-in user is authorized to access: personal tasks/projects plus projects owned by teams they currently belong to.
 

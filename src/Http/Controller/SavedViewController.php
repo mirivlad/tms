@@ -34,7 +34,7 @@ final class SavedViewController
             $id = $this->views->create(
                 $this->userId(),
                 is_string($body['name'] ?? null) ? (string) $body['name'] : '',
-                $this->query->normalize($rawQuery),
+                $this->query->normalize($rawQuery + ['project' => 'all']),
                 ($body['is_default'] ?? null) === '1',
             );
             $this->notice('success', 'saved_views.created');
@@ -60,6 +60,8 @@ final class SavedViewController
         }
 
         $query = $this->query->normalize($view->query);
+        // Before all-projects became the default, omitted scope meant no project.
+        $query['project'] ??= 'none';
         $query['view'] = $view->id;
         return $response
             ->withHeader('Location', '/tasks?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986))

@@ -233,9 +233,7 @@ final class CalendarController
             $params['deadline_from'] = $date;
             $params['deadline_to'] = $date;
         }
-        if ($projectFilter !== 'none') {
-            $params['project'] = $projectFilter;
-        }
+        $params['project'] = $projectFilter;
         return http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     }
 

@@ -45,6 +45,8 @@
                         <a class="task-card-title" href="/tasks/{{ task.id }}/edit" data-task-preview="{{ task.id }}">{{ task.title }}</a>
                         {% if task.description %}<p class="task-card-description">{{ task.description|striptags }}</p>{% endif %}
                         <div class="task-card-meta">
+                            {% set checklist_stat = checklist_progress[task.id]|default(null) %}
+                            {% if checklist_stat %}<span title="{{ t('checklist.title') }}">☑ {{ checklist_stat.completed }}/{{ checklist_stat.total }}</span>{% endif %}
                             {% if project_map[task.projectId] is defined %}<span>{{ project_map[task.projectId].name }}</span>{% endif %}
                             {% if assignee_map[task.assigneeUserId] is defined %}<span>{{ t('task_form.assignee') }}: {{ assignee_map[task.assigneeUserId].username }}</span>{% endif %}
                             {% if type_map[task.typeId] is defined %}<span>{{ type_map[task.typeId].name }}</span>{% endif %}
