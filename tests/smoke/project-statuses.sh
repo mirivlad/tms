@@ -110,15 +110,23 @@ grep -q "\"id\":$personal_default" /tmp/ps-options-all.json
 curl --fail --silent --cookie "$COOKIE_JAR" "$BASE_URL/tasks" > /tmp/ps-tasks-default.html
 grep -q '/assets/status-filter.js' /tmp/ps-tasks-default.html
 grep -q 'data-status-filter-project' /tmp/ps-tasks-default.html
-grep -q 'value="none" selected' /tmp/ps-tasks-default.html
+grep -q 'value="all" selected' /tmp/ps-tasks-default.html
 status_filter_values /tmp/ps-tasks-default.html > /tmp/ps-task-status-values-default.txt
 grep -qx "$personal_default" /tmp/ps-task-status-values-default.txt
-if grep -qx "$review_id" /tmp/ps-task-status-values-default.txt; then
-  echo 'Default task status filter leaked a project status.' >&2
+grep -qx "$review_id" /tmp/ps-task-status-values-default.txt
+
+curl --fail --silent --get --cookie "$COOKIE_JAR" \
+  --data-urlencode 'project=none' \
+  "$BASE_URL/tasks" > /tmp/ps-tasks-none.html
+grep -q 'value="none" selected' /tmp/ps-tasks-none.html
+status_filter_values /tmp/ps-tasks-none.html > /tmp/ps-task-status-values-none.txt
+grep -qx "$personal_default" /tmp/ps-task-status-values-none.txt
+if grep -qx "$review_id" /tmp/ps-task-status-values-none.txt; then
+  echo 'No-project task status filter leaked a project status.' >&2
   exit 1
 fi
-if grep -q 'Workflow custom task' /tmp/ps-tasks-default.html; then
-  echo 'Default task list included a project task.' >&2
+if grep -q 'Workflow custom task' /tmp/ps-tasks-none.html; then
+  echo 'No-project task list included a project task.' >&2
   exit 1
 fi
 
