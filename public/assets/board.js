@@ -128,9 +128,19 @@
         });
     });
 
+    const targetStatus = (container, card) => {
+        try {
+            const targets = JSON.parse(container.dataset.statusTargets || '{}');
+            const status = targets[card.dataset.projectScope];
+            return status === undefined ? null : String(status);
+        } catch {
+            return null;
+        }
+    };
+
     board.querySelectorAll('.board-cards[data-status-id]').forEach((container) => {
         container.addEventListener('dragover', (event) => {
-            if (!dragged) {
+            if (!dragged || !targetStatus(container, dragged.card)) {
                 return;
             }
             event.preventDefault();
@@ -154,7 +164,7 @@
             }
 
             const {card, source, taskId} = dragged;
-            const statusId = container.dataset.statusId;
+            const statusId = targetStatus(container, card);
             const form = card.querySelector('.move-form');
             const csrf = form?.querySelector('input[name="_csrf"]')?.value;
             const select = form?.querySelector('select[name="status_id"]');

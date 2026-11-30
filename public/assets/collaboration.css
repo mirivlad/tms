@@ -135,7 +135,7 @@
     display: grid;
 }
 
-.overview-status-list > div,
+.overview-status-list > a,
 .team-project-overview-list > a {
     display: flex;
     align-items: center;
@@ -146,12 +146,12 @@
     border-top: 1px solid var(--row-border);
 }
 
-.overview-status-list > div:first-child,
+.overview-status-list > a:first-child,
 .team-project-overview-list > a:first-child {
     border-top: 0;
 }
 
-.overview-status-list > div > span {
+.overview-status-list > a > span {
     display: inline-flex;
     align-items: center;
     gap: 7px;

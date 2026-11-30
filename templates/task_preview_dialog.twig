@@ -53,6 +53,11 @@
             </div>
         </form>
         <div class="task-preview-details" data-task-preview-details></div>
+        <details class="task-preview-checklist" data-task-preview-checklist hidden>
+            <summary>{{ t('checklist.title') }} <span data-task-preview-checklist-progress></span></summary>
+            <ul data-task-preview-checklist-list></ul>
+            <p class="quick-add-result error" data-task-preview-checklist-error role="alert" hidden></p>
+        </details>
         <div class="task-preview-custom" data-task-preview-custom hidden>
             <h3>{{ t('task_preview.custom_fields') }}</h3>
             <dl data-task-preview-custom-list></dl>

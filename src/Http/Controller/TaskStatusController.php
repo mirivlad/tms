@@ -56,7 +56,17 @@ final class TaskStatusController
             return $response->withHeader('Content-Type', 'application/json');
         }
 
-        return $response->withHeader('Location', '/board')->withStatus(302);
+        return $response->withHeader('Location', $this->boardLocation($request))->withStatus(302);
+    }
+
+    private function boardLocation(ServerRequestInterface $request): string
+    {
+        $body = $request->getParsedBody();
+        $scope = is_array($body) ? ($body['board_project'] ?? null) : null;
+        if (is_string($scope) && (in_array($scope, ['all', 'none'], true) || (ctype_digit($scope) && (int) $scope > 0))) {
+            return '/board?project=' . $scope;
+        }
+        return '/board';
     }
 
     private function statusId(ServerRequestInterface $request): ?int
@@ -97,6 +107,6 @@ final class TaskStatusController
             return $response->withStatus(404)->withHeader('Content-Type', 'text/plain; charset=utf-8');
         }
 
-        return $response->withHeader('Location', '/board')->withStatus(302);
+        return $response->withHeader('Location', $this->boardLocation($request))->withStatus(302);
     }
 }

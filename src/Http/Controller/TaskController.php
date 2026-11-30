@@ -491,16 +491,29 @@ final class TaskController
     {
         $userId = $this->userId();
         [$projectId, $withoutProject, $projectFilter] = $this->projectFilter($request->getQueryParams(), $userId);
-        if ($projectId === null) {
-            $withoutProject = true;
-            $projectFilter = 'none';
-        }
-        $statuses = $projectId === null
-            ? $this->statuses->listForUser($userId, true)
-            : $this->projectStatuses->listForProject($userId, $projectId, true);
+        $statuses = $projectFilter === 'all'
+            ? array_values(array_filter($this->statuses->listAccessibleForUser($userId), static fn (StatusRecord $status): bool => $status->showOnBoard))
+            : ($projectId === null
+                ? $this->statuses->listForUser($userId, true)
+                : $this->projectStatuses->listForProject($userId, $projectId, true));
+        $columns = [];
+        $groupIds = [];
+        $statusGroups = [];
+        $statusesByScope = [];
         $tasksByStatus = [];
         foreach ($statuses as $status) {
-            $tasksByStatus[$status->id] = [];
+            $scope = $status->projectId ?? 0;
+            $statusesByScope[$scope][] = $status;
+            $key = serialize([$status->sourceStatusId ?? $status->id, $status->name, $status->isCompletion]);
+            if ($projectFilter !== 'all' || !isset($groupIds[$key])
+                || isset($columns[$groupIds[$key]]['targets'][$scope])) {
+                $groupIds[$key] = $status->id;
+                $columns[$status->id] = ['status' => $status, 'targets' => []];
+                $tasksByStatus[$status->id] = [];
+            }
+            $columnId = $groupIds[$key];
+            $columns[$columnId]['targets'][$scope] = $status->id;
+            $statusGroups[$status->id] = $columnId;
         }
 
         $cutoff = (new DateTimeImmutable('-7 days'))->getTimestamp();
@@ -517,7 +530,7 @@ final class TaskController
             if ($status->isCompletion && strtotime($task->updatedAt) < $cutoff) {
                 continue;
             }
-            $tasksByStatus[$task->statusId][] = $task;
+            $tasksByStatus[$statusGroups[$task->statusId]][] = $task;
         }
 
         $projects = $this->projects->listForUser($userId);
@@ -531,7 +544,8 @@ final class TaskController
         $checklistProgress = $this->checklists->progressForTasks($userId, $boardTaskIds);
 
         return $this->view->render($response, 'tasks/board.twig', $this->commonViewData($request) + [
-            'statuses' => $statuses,
+            'columns' => array_values($columns),
+            'statuses_by_scope' => $statusesByScope,
             'tasks_by_status' => $tasksByStatus,
             'type_map' => $this->typeMap($userId),
             'customer_map' => $this->customerMap($userId),

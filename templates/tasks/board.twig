@@ -13,7 +13,7 @@
         <label>
             {{ t('projects.task_project') }}
             <select name="project" onchange="this.form.submit()">
-                <option value="">{{ t('projects.all_projects') }}</option>
+                <option value="all" {{ project_filter == 'all' ? 'selected' : '' }}>{{ t('projects.all_projects') }}</option>
                 <option value="none" {{ project_filter == 'none' ? 'selected' : '' }}>{{ t('projects.no_project') }}</option>
                 {% for project in projects %}
                     <option value="{{ project.id }}" {{ project_filter == (project.id ~ '') ? 'selected' : '' }}>{{ project.name }}</option>
@@ -25,19 +25,21 @@
 </section>
 
 <div class="board" role="list" data-board>
-    {% for status in statuses %}
+    {% for column in columns %}
+        {% set status = column.status %}
         <section class="board-column" role="listitem" data-status-id="{{ status.id }}" style="--status-color: {{ status.color }}">
             <header class="board-column-header">
                 <div>
                     <span class="status-dot" style="--status-color: {{ status.color }}"></span>
-                    <strong>{{ status.name }}</strong>
+                    <div class="board-column-name"><strong>{{ status.name }}</strong>
+                    {% if project_filter == 'all' and column.targets|length == 1 %}<small class="muted">{{ project_map[status.projectId].name|default(t('projects.no_project')) }}</small>{% endif %}</div>
                 </div>
                 <span class="count-badge" data-count>{{ tasks_by_status[status.id]|length }}</span>
             </header>
 
-            <div class="board-cards" data-status-id="{{ status.id }}">
+            <div class="board-cards" data-status-id="{{ status.id }}" data-status-targets="{{ column.targets|json_encode|e('html_attr') }}">
                 {% for task in tasks_by_status[status.id] %}
-                    <article class="task-card" draggable="true" data-task-id="{{ task.id }}">
+                    <article class="task-card" draggable="true" data-task-id="{{ task.id }}" data-project-scope="{{ task.projectId ?? 0 }}">
                         <div class="task-card-topline">
                             <span class="priority priority-{{ task.priority }}">{{ priority_labels[task.priority]|default(t('priority.medium')) }}</span>
                             {% if task.deadline %}<span class="muted small">{{ task.deadline|date('Y-m-d H:i') }}</span>{% endif %}
@@ -46,7 +48,7 @@
                         {% if task.description %}<p class="task-card-description">{{ task.description|striptags }}</p>{% endif %}
                         <div class="task-card-meta">
                             {% set checklist_stat = checklist_progress[task.id]|default(null) %}
-                            {% if checklist_stat %}<span title="{{ t('checklist.title') }}">☑ {{ checklist_stat.completed }}/{{ checklist_stat.total }}</span>{% endif %}
+                            {% if checklist_stat %}<span data-checklist-progress="{{ task.id }}" title="{{ t('checklist.title') }}">☑ {{ checklist_stat.completed }}/{{ checklist_stat.total }}</span>{% endif %}
                             {% if project_map[task.projectId] is defined %}<span>{{ project_map[task.projectId].name }}</span>{% endif %}
                             {% if assignee_map[task.assigneeUserId] is defined %}<span>{{ t('task_form.assignee') }}: {{ assignee_map[task.assigneeUserId].username }}</span>{% endif %}
                             {% if type_map[task.typeId] is defined %}<span>{{ type_map[task.typeId].name }}</span>{% endif %}
@@ -64,9 +66,10 @@
                             <summary>{{ t('board.move_to') }}</summary>
                             <form class="move-form" method="post" action="/tasks/{{ task.id }}/status">
                                 <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                <input type="hidden" name="board_project" value="{{ project_filter }}">
                                 <select name="status_id" aria-label="{{ t('board.move_to') }}" onchange="this.form.submit()">
-                                    {% for target in statuses %}
-                                        <option value="{{ target.id }}" {{ target.id == status.id ? 'selected' : '' }}>{{ target.name }}</option>
+                                    {% for target in statuses_by_scope[task.projectId ?? 0] %}
+                                        <option value="{{ target.id }}" {{ target.id == task.statusId ? 'selected' : '' }}>{{ target.name }}</option>
                                     {% endfor %}
                                 </select>
                             </form>

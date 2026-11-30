@@ -70,6 +70,17 @@ if grep -q 'Unassigned smoke task' /tmp/project-task-board.html; then
   exit 1
 fi
 
+curl --fail --silent --get --cookie "$COOKIE_JAR" --data-urlencode 'project=all' "$BASE_URL/board" > /tmp/project-task-board-all.html
+grep -q 'value="all" selected' /tmp/project-task-board-all.html
+grep -q 'Project smoke task' /tmp/project-task-board-all.html
+grep -q 'Unassigned smoke task' /tmp/project-task-board-all.html
+curl --fail --silent --get --cookie "$COOKIE_JAR" --data-urlencode 'project=none' "$BASE_URL/board" > /tmp/project-task-board-none.html
+grep -q 'Unassigned smoke task' /tmp/project-task-board-none.html
+if grep -q 'Project smoke task' /tmp/project-task-board-none.html; then
+  echo 'No-project board leaked a project task.' >&2
+  exit 1
+fi
+
 month=$(date +%Y-%m)
 curl --fail --silent --get --cookie "$COOKIE_JAR"   --data-urlencode "month=$month"   --data-urlencode 'mode=all'   --data-urlencode "project=$project_id"   "$BASE_URL/calendar" > /tmp/project-task-calendar.html
 grep -q 'Project smoke task' /tmp/project-task-calendar.html
