@@ -683,3 +683,26 @@ label { gap: 5px; }
 .task-preview-checklist li label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; padding: 5px 0; cursor: pointer; overflow-wrap: anywhere; }
 .task-preview-checklist li input { margin-top: 3px; }
 .task-preview-checklist li input:checked + span { text-decoration: line-through; color: var(--muted); }
+
+/* User dashboard layout: independent columns and accessible configuration. */
+.dashboard-layout { display: grid; gap: 10px; min-width: 0; }
+.dashboard-layout > section { margin: 0; min-width: 0; }
+.dashboard-layout-toolbar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.dashboard-layout-settings { max-width: 720px; width: auto; }
+.dashboard-layout-settings[open] { width: min(100%, 720px); }
+.dashboard-layout-settings summary { cursor: pointer; color: var(--link); font-weight: 600; text-align: right; }
+.dashboard-layout-settings form { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.dashboard-layout-list { display: grid; gap: 5px; }
+.dashboard-layout-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(110px, 155px) auto; align-items: center; gap: 8px; padding: 5px; border: 1px solid var(--row-border); border-radius: 5px; }
+.dashboard-layout-row label { overflow-wrap: anywhere; }
+.dashboard-layout-handle { cursor: grab; padding: 6px; color: var(--muted); }
+.dashboard-layout-row.is-dragging { opacity: .5; }
+.dashboard-layout-arrows, .dashboard-layout-actions { display: flex; gap: 6px; }
+.dashboard-layout-actions { margin-top: 10px; flex-wrap: wrap; }
+.dashboard-layout .overview-column .stats-grid { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); margin: 0; }
+.dashboard-layout .overview-column .status-chart-wrap { min-width: 0; }
+@media (max-width: 600px) {
+    .dashboard-layout-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .dashboard-layout-row select { grid-column: 2; grid-row: 2; }
+    .dashboard-layout-arrows { grid-column: 3; grid-row: 1 / span 2; }
+}

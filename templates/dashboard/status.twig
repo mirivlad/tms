@@ -1,0 +1,46 @@
+<section data-dashboard-widget="status" class="content-card dashboard-status-card">
+        <div class="section-heading">
+            <div>
+                <h2>{{ t('dashboard.by_status') }}</h2>
+            </div>
+        </div>
+        {% if status_breakdown is empty %}
+            <div class="empty-state dashboard-empty">
+                <span>{{ t('dashboard.no_active_tasks') }}</span>
+            </div>
+        {% else %}
+            <div class="status-chart-wrap">
+                <div class="status-donut" style="--status-gradient: {{ status_chart_gradient }}" aria-hidden="true">
+                    <span>{{ open_tasks }}</span>
+                </div>
+                <div class="status-legend">
+                    {% for item in status_breakdown %}
+                        {% if item.members is empty %}
+                            <div class="status-group-summary status-unlinked">
+                                <span class="status-dot" style="--status-color: {{ item.color }}"></span>
+                                <span>{{ item.name }}</span><strong>{{ item.count }}</strong>
+                            </div>
+                        {% elseif item.members|length == 1 %}
+                            <a href="/tasks?project=all&amp;status_id={{ item.id }}">
+                                <span class="status-dot" style="--status-color: {{ item.color }}"></span>
+                                <span>{{ item.name }}</span><strong>{{ item.count }}</strong>
+                            </a>
+                        {% else %}
+                            <details>
+                                <summary class="status-group-summary">
+                                    <span class="status-dot" style="--status-color: {{ item.color }}"></span>
+                                    <span>{{ item.name }} ▾</span><strong>{{ item.count }}</strong>
+                                </summary>
+                                {% for member in item.members %}
+                                    <a href="/tasks?project=all&amp;status_id={{ member.id }}">
+                                        <span class="status-dot" style="--status-color: {{ item.color }}"></span>
+                                        <span>{{ project_map[member.project_id].name|default(t('projects.no_project')) }}</span><strong>{{ member.count }}</strong>
+                                    </a>
+                                {% endfor %}
+                            </details>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </section>

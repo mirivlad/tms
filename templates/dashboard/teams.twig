@@ -1,0 +1,29 @@
+<section data-dashboard-widget="teams" class="content-card dashboard-context-card">
+        <div class="section-heading">
+            <div>
+                <h2>{{ t('dashboard.teams_title') }}</h2>
+                <p class="muted">{{ t('dashboard.teams_help') }}</p>
+            </div>
+            <a href="/teams">{{ t('common.view_all') }}</a>
+        </div>
+        <div class="dashboard-context-stats">
+            <span><strong>{{ teams_count }}</strong> {{ tp('dashboard.teams_total', teams_count) }}</span>
+        </div>
+        {% if team_summaries is empty %}
+            <div class="empty-state dashboard-empty"><span>{{ t('dashboard.no_teams_context') }}</span></div>
+        {% else %}
+            <div class="dashboard-context-list">
+                {% for team in team_summaries %}
+                    <a href="/teams/{{ team.id }}">
+                        <span class="dashboard-context-main">
+                            <strong>{{ team.name }}</strong>
+                            <span class="muted">
+                                {{ tp('dashboard.team_projects_count', team.projects) }}
+                                · {{ tp('dashboard.team_open_tasks_count', team.open_tasks) }}
+                            </span>
+                        </span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </section>
