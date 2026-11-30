@@ -34,7 +34,7 @@ final class SavedViewQuery
         }
 
         $project = $this->scalar($query['project'] ?? null, 32);
-        if ($project === 'all' || ($project !== '' && ctype_digit($project) && (int) $project > 0)) {
+        if (in_array($project, ['all', 'none'], true) || ($project !== '' && ctype_digit($project) && (int) $project > 0)) {
             $result['project'] = $project;
         }
 

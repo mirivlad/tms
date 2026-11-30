@@ -53,6 +53,7 @@ input[type="email"],
 input[type="search"],
 input[type="date"],
 input[type="datetime-local"],
+input[type="number"],
 select,
 textarea { padding: 8px 10px; border-radius: 8px; }
 textarea { min-height: 92px; }
@@ -131,14 +132,18 @@ label { gap: 5px; }
 
 /* Kanban: stable card width on desktop; swipeable columns on narrow screens. */
 .board {
-    grid-auto-columns: 300px;
+    grid-auto-columns: minmax(260px, 1fr);
     gap: 10px;
     height: var(--board-available-height, calc(100dvh - 138px));
     min-height: min(500px, var(--board-available-height, 500px));
 }
 .board-column { border-radius: 10px; }
 .board-column-header { padding: 10px 11px; }
-.board-cards { gap: 8px; padding: 8px; }
+.board-column, .board-column-header > div, .task-card { min-width: 0; }
+.board-cards { gap: 8px; padding: 8px; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.board-column-header strong, .task-card-title, .task-card-description, .task-card-meta span { overflow-wrap: anywhere; min-width: 0; }
+.task-card-topline { flex-wrap: wrap; }
+.task-card-meta span, .move-form select { max-width: 100%; }
 .task-card { padding: 10px; border-radius: 8px; }
 .task-card-description { -webkit-line-clamp: 2; }
 
@@ -325,7 +330,8 @@ label { gap: 5px; }
 .form-card { width: min(100%, 1080px); max-width: 1080px; }
 .rich-source,
 .rich-surface { min-height: 160px; }
-.form-card + .attachment-card { width: min(100%, 1080px); margin-inline: auto; }
+.form-card + .form-card { margin-top: 12px; }
+.form-card.attachment-card { width: min(100%, 1080px); margin-inline: auto; }
 .entity-management-page { margin-bottom: 12px; }
 .entity-management-page:has(.entity-settings-form),
 .entity-management-page:has(.entity-settings-form) + .danger-zone,
@@ -641,4 +647,28 @@ label { gap: 5px; }
 
     .discussion-comment { grid-template-columns: 27px minmax(0, 1fr); gap: 7px; }
     .discussion-replies { padding-left: 6px; }
+}
+
+/* Overview cards stack independently instead of sharing row heights. */
+.overview-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px;
+}
+.overview-column { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.overview-column > .content-card { min-width: 0; overflow-wrap: anywhere; }
+.entity-overview-grid > .overview-columns { grid-column: 1 / -1; }
+.dashboard-overdue-card .task-deadline { color: var(--danger); font-weight: 700; }
+.dashboard-empty { padding: 12px 8px; }
+.overview-progress { margin: 0 0 12px; }
+.overview-progress progress { display: block; width: 100%; height: 10px; accent-color: var(--focus); }
+.overview-progress .muted { font-size: .8rem; }
+.status-legend .status-group-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 2px; font-size: .82rem; cursor: pointer; }
+.status-legend .status-unlinked { cursor: default; }
+.status-legend > details { border-top: 1px solid var(--row-border); }
+.status-legend > details:first-child { border-top: 0; }
+.status-legend details a { padding-inline-start: 14px; }
+@media (max-width: 900px) {
+    .overview-columns { grid-template-columns: minmax(0, 1fr); }
 }

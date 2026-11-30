@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tms\Http\Controller;
 
+use DateTimeImmutable;
 use DomainException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -111,11 +112,20 @@ final class ProjectController
         }
 
         $completedTasks = 0;
+        $overdueTasks = 0;
+        $upcomingTasks = 0;
+        $now = new DateTimeImmutable();
         foreach ($tasks as $task) {
             $statusCounts[$task->statusId] = ($statusCounts[$task->statusId] ?? 0) + 1;
             $status = $statusMap[$task->statusId] ?? null;
             if ($status instanceof StatusRecord && $status->isCompletion) {
                 ++$completedTasks;
+            } elseif ($task->deadline !== null) {
+                if (new DateTimeImmutable($task->deadline) < $now) {
+                    ++$overdueTasks;
+                } else {
+                    ++$upcomingTasks;
+                }
             }
         }
 
@@ -174,6 +184,8 @@ final class ProjectController
                 'task_count' => count($tasks),
                 'open_task_count' => count($tasks) - $completedTasks,
                 'completed_task_count' => $completedTasks,
+                'overdue_task_count' => $overdueTasks,
+                'upcoming_task_count' => $upcomingTasks,
                 'attachment_count' => count($this->attachments->listForProject($userId, $project->id)),
                 'discussion_count' => $discussionStat['count'],
                 'discussion_unread' => $discussionStat['unread'],

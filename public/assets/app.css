@@ -40,7 +40,7 @@ p { line-height: 1.5; }
 
 form { display: grid; gap: 14px; }
 label { display: grid; gap: 7px; font-size: .88rem; color: var(--text-soft); }
-input[type="text"], input[type="password"], input[type="email"], input[type="search"], input[type="date"], input[type="datetime-local"], select, textarea {
+input[type="text"], input[type="password"], input[type="email"], input[type="search"], input[type="date"], input[type="datetime-local"], input[type="number"], select, textarea {
     width: 100%; border: 1px solid var(--border-strong); border-radius: 9px; padding: 10px 11px;
     background: var(--input-bg); color: inherit; outline: none;
 }

@@ -20,7 +20,9 @@
         </div>
     </section>
 
-    <section class="content-card">
+    <div class="overview-columns">
+        <div class="overview-column">
+<section class="content-card">
         <div class="section-heading">
             <div><h2>{{ t('projects.overview_task_state') }}</h2></div>
             <a href="/tasks?project={{ project.id }}">{{ t('projects.open_task_list') }}</a>
@@ -29,14 +31,25 @@
             <div><strong>{{ open_task_count }}</strong><span>{{ tp('projects.overview_open_tasks', open_task_count) }}</span></div>
             <div><strong>{{ completed_task_count }}</strong><span>{{ tp('projects.overview_completed_tasks', completed_task_count) }}</span></div>
         </div>
+        {% set progress = task_count > 0 ? (completed_task_count * 100 / task_count)|round : 0 %}
+        <div class="overview-progress">
+            <span class="muted">{{ t('projects.overview_progress') }}: {{ progress }}%</span>
+            <progress max="100" value="{{ progress }}" aria-label="{{ t('projects.overview_progress') }}"></progress>
+        </div>
+        <div class="overview-metrics">
+            <div><strong>{{ upcoming_task_count }}</strong><span>{{ t('dashboard.next_tasks') }}</span></div>
+            <div><strong>{{ overdue_task_count }}</strong><span><a href="/tasks?project={{ project.id }}&amp;overdue=1">{{ t('dashboard.overdue') }}</a></span></div>
+        </div>
         <div class="overview-status-list">
             {% for item in status_summary %}
                 <div><span><span class="status-dot" style="--status-color: {{ item.status.color }}"></span>{{ item.status.name }}</span><strong>{{ item.count }}</strong></div>
             {% endfor %}
         </div>
+        {% if can_manage %}<a class="text-link" href="/projects/{{ project.id }}/statuses">{{ t('projects.action_statuses') }}</a>{% endif %}
     </section>
-
-    <section class="content-card">
+        </div>
+        <div class="overview-column">
+<section class="content-card">
         <div class="section-heading">
             <div><h2>{{ t('projects.fields_title') }}</h2></div>
             {% if can_manage %}<a href="/projects/{{ project.id }}/fields">{{ t('projects.action_fields') }}</a>{% endif %}
@@ -49,20 +62,7 @@
             </div>
         {% endif %}
     </section>
-
-    <section class="content-card">
-        <div class="section-heading">
-            <div><h2>{{ t('projects.workflow_title') }}</h2></div>
-            {% if can_manage %}<a href="/projects/{{ project.id }}/statuses">{{ t('projects.action_statuses') }}</a>{% endif %}
-        </div>
-        <div class="overview-chip-list">
-            {% for status in statuses %}
-                <span class="metadata-badge"><span class="status-dot" style="--status-color: {{ status.color }}"></span>{{ status.name }}</span>
-            {% endfor %}
-        </div>
-    </section>
-
-    <section class="content-card">
+<section class="content-card">
         <div class="section-heading">
             <div><h2>{{ t('projects.files') }}</h2></div>
             <a href="/projects/{{ project.id }}/files">{{ t('projects.action_files') }}</a>
@@ -70,6 +70,8 @@
         <p class="overview-big-number">{{ attachment_count }}</p>
         <p class="muted">{{ t('projects.overview_files_help') }}</p>
     </section>
+        </div>
+    </div>
 
     {% if discussion_enabled %}
     <section class="content-card overview-span-2">

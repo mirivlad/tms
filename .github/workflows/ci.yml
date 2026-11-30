@@ -354,6 +354,13 @@ jobs:
           docker compose exec -T app php bin/mcp-token.php revoke mcpci "$read_id"
           MCP_EXPECT_REVOKED=1 python3 tests/smoke/mcp.py
 
+      - name: Exercise UI/UX in Chromium
+        run: |
+          docker compose exec -T -e TMS_ADMIN_PASSWORD=ci-uiux-password-12345 app php bin/create-admin.php uiuxadmin uiuxadmin@example.invalid
+          npm install --prefix /tmp/tms-browser --no-audit --no-fund playwright@1.65.1
+          /tmp/tms-browser/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/tms-browser/node_modules UIUX_TEST_PASSWORD=ci-uiux-password-12345 node tests/browser/uiux.cjs
+
       - name: Exercise v0.1.4 to v0.2 database upgrade
         run: bash tests/smoke/upgrade-v014-to-v020.sh
 

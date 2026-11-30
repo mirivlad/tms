@@ -528,6 +528,7 @@ final class TaskController
             }
         }
         $discussionStats = $this->discussionReads->statsForTasks($userId, $boardTaskIds);
+        $checklistProgress = $this->checklists->progressForTasks($userId, $boardTaskIds);
 
         return $this->view->render($response, 'tasks/board.twig', $this->commonViewData($request) + [
             'statuses' => $statuses,
@@ -540,6 +541,7 @@ final class TaskController
             'project_filter' => $projectFilter,
             'priority_labels' => $this->priorityLabels(),
             'discussion_stats' => $discussionStats,
+            'checklist_progress' => $checklistProgress,
         ]);
     }
 
@@ -1349,9 +1351,7 @@ final class TaskController
         if ($filters['type_id'] !== null) {
             $params['type_id'] = $filters['type_id'];
         }
-        if ($filters['project'] !== 'none') {
-            $params['project'] = $filters['project'];
-        }
+        $params['project'] = $filters['project'];
         foreach (['priority', 'q', 'customer', 'deadline_from', 'deadline_to', 'scheduled_from', 'scheduled_to', 'created_from', 'created_to'] as $key) {
             if ($filters[$key] !== '') {
                 $params[$key] = $filters[$key];
@@ -1406,9 +1406,9 @@ final class TaskController
             $name = $typeMap[$filters['type_id']]->name ?? (string) $filters['type_id'];
             $add('type_id', $this->translator->trans('tasks.type'), $name);
         }
-        if ($filters['project'] !== 'none') {
-            $value = $filters['project'] === 'all'
-                ? $this->translator->trans('projects.all_projects')
+        if ($filters['project'] !== 'all') {
+            $value = $filters['project'] === 'none'
+                ? $this->translator->trans('projects.no_project')
                 : ($projectMap[(int) $filters['project']]->name ?? $filters['project']);
             $add('project', $this->translator->trans('projects.task_project'), $value);
         }
@@ -1602,10 +1602,10 @@ final class TaskController
     private function projectFilter(array $query, int $userId): array
     {
         $value = $this->queryString($query, 'project');
-        if ($value === 'all') {
+        if ($value === 'all' || $value === '') {
             return [null, false, 'all'];
         }
-        if ($value === 'none' || $value === '') {
+        if ($value === 'none') {
             return [null, true, 'none'];
         }
         if (ctype_digit($value) && (int) $value > 0) {

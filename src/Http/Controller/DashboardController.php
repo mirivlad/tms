@@ -81,6 +81,8 @@ final class DashboardController
         $weekCount = 0;
         $overdue = 0;
         $stuckTasks = [];
+        $nextTasks = [];
+        $overdueTasks = [];
         $openProjectTasks = 0;
         $openUnassignedTasks = 0;
 
@@ -111,6 +113,9 @@ final class DashboardController
                 $deadline = new DateTimeImmutable($task->deadline);
                 if ($deadline < $now) {
                     ++$overdue;
+                    $overdueTasks[] = $task;
+                } else {
+                    $nextTasks[] = $task;
                 }
                 if ($deadline >= $today && $deadline < $tomorrow) {
                     ++$todayCount;
@@ -126,6 +131,19 @@ final class DashboardController
 
         usort($stuckTasks, static fn (TaskRecord $a, TaskRecord $b): int => strcmp($a->updatedAt, $b->updatedAt));
         $statusBreakdown = $this->statusBreakdown($statuses, $statusCounts);
+        $unclassified = count($openTasks) - array_sum($statusCounts);
+        if ($unclassified > 0) {
+            $statusBreakdown[] = [
+                'id' => 0,
+                'name' => $this->translator->trans('task.no_status'),
+                'color' => '#64748b',
+                'count' => $unclassified,
+                'members' => [],
+            ];
+        }
+        $byDeadline = static fn (TaskRecord $a, TaskRecord $b): int => strcmp((string) $a->deadline, (string) $b->deadline) ?: ($b->priority <=> $a->priority) ?: ($a->id <=> $b->id);
+        usort($nextTasks, $byDeadline);
+        usort($overdueTasks, $byDeadline);
 
         $projectSummaries = [];
         foreach ($projects as $project) {
@@ -170,7 +188,9 @@ final class DashboardController
             'today_date' => $today->format('Y-m-d'),
             'tomorrow_date' => $tomorrow->format('Y-m-d'),
             'week_end_date' => $weekEnd->modify('-1 day')->format('Y-m-d'),
-            'next_tasks' => array_slice($openTasks, 0, 8),
+            'next_tasks' => array_slice($nextTasks, 0, 8),
+            'overdue_task_list' => array_slice($overdueTasks, 0, 8),
+            'project_map' => $projectMap,
             'stuck_tasks' => array_slice($stuckTasks, 0, 8),
             'status_breakdown' => $statusBreakdown,
             'status_chart_gradient' => $this->statusChartGradient($statusBreakdown),
@@ -195,7 +215,7 @@ final class DashboardController
     /**
      * @param list<StatusRecord> $statuses
      * @param array<int, int> $counts
-     * @return list<array{id: int, name: string, color: string, count: int}>
+     * @return list<array{id: int, name: string, color: string, count: int, members: list<array{id: int, project_id: ?int, count: int}>}>
      */
     private function statusBreakdown(array $statuses, array $counts): array
     {
@@ -205,14 +225,22 @@ final class DashboardController
             if ($count < 1) {
                 continue;
             }
-            $result[] = [
-                'id' => $status->id,
-                'name' => $status->name,
-                'color' => $status->color,
-                'count' => $count,
-            ];
+            // Copies of the same status may be independently renamed or repurposed.
+            // Keep unrelated statuses and renamed copies separate.
+            $key = serialize([$status->sourceStatusId ?? $status->id, $status->name, $status->isCompletion]);
+            if (!isset($result[$key])) {
+                $result[$key] = [
+                    'id' => $status->id,
+                    'name' => $status->name,
+                    'color' => $status->color,
+                    'count' => 0,
+                    'members' => [],
+                ];
+            }
+            $result[$key]['count'] += $count;
+            $result[$key]['members'][] = ['id' => $status->id, 'project_id' => $status->projectId, 'count' => $count];
         }
-        return $result;
+        return array_values($result);
     }
 
     /** @param list<array{id: int, name: string, color: string, count: int}> $breakdown */

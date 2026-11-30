@@ -72,7 +72,7 @@ grep -q 'CI Project Updated' /tmp/project-overview-updated.html
 grep -q 'Updated project description' /tmp/project-overview-updated.html
 
 curl --fail --silent --cookie "$COOKIE_JAR" "$BASE_URL/dashboard" > /tmp/projects-dashboard.html
-grep -q 'dashboard-context-grid' /tmp/projects-dashboard.html
+grep -q 'dashboard-context-card' /tmp/projects-dashboard.html
 grep -q 'CI Project Updated' /tmp/projects-dashboard.html
 
 other_id=$(db "SELECT id FROM users WHERE username='other' LIMIT 1")

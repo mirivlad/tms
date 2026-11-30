@@ -81,11 +81,11 @@
                 <label>
                     {{ t('projects.task_project') }}
                     <select name="project" data-status-filter-project data-status-options-url="/api/task-statuses">
+                        <option value="all" {{ filters.project == 'all' ? 'selected' : '' }}>{{ t('projects.all_projects') }}</option>
                         <option value="none" {{ filters.project == 'none' ? 'selected' : '' }}>{{ t('projects.no_project') }}</option>
                         {% for project in projects %}
                             <option value="{{ project.id }}" {{ filters.project == (project.id ~ '') ? 'selected' : '' }}>{{ project.name }}</option>
                         {% endfor %}
-                        <option value="all" {{ filters.project == 'all' ? 'selected' : '' }}>{{ t('projects.all_projects') }}</option>
                     </select>
                 </label>
                 <label>
@@ -325,7 +325,7 @@
                             <input type="checkbox" name="task_ids[]" value="{{ task.id }}" form="bulk-action-form" data-bulk-task aria-label="{{ t('bulk.select_task', {'title': task.title}) }}">
                         </td>
                         <td class="task-title-cell" data-label="{{ t('tasks.table.task') }}">
-                            <a class="task-title" href="/tasks/{{ task.id }}/edit">{{ task.title }}</a>
+                            <a class="task-title" href="/tasks/{{ task.id }}/edit" data-task-preview="{{ task.id }}">{{ task.title }}</a>
                             {% if task.description %}<div class="muted task-preview">{{ task.description|striptags }}</div>{% endif %}
                             {% set checklist_stat = checklist_progress[task.id]|default(null) %}
                             {% if checklist_stat %}
