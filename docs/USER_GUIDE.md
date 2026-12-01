@@ -6,7 +6,7 @@
 
 - **Dashboard** — counters, status distribution, upcoming deadlines, overdue and stale tasks, projects, teams and a daily tip. Undated tasks do not appear in the upcoming-deadline list. Related copies of a status are grouped, with links to their individual project scopes.
 
-Drag a widget by its corner handle directly on the dashboard. Drop between rows to create a full-width widget, or beside another widget to share the row with up to three equal-width widgets. The insertion line shows the destination. Use the edit toolbar to save or cancel; hide widgets with the corner button and restore them from the hidden widget tray. The layout is saved for your account; reset restores the default layout. On mobile, rows stack vertically.
+Select Customize dashboard to reveal overlay handles. Drag widgets above or below another widget to stack within its column, at its side to create a column (up to three), or into the gap between bands to insert a full-width band. Columns flow independently; handles do not alter widget dimensions. Save or cancel in the toolbar. Hidden widgets can be restored. Layout is saved per account and stacks vertically on mobile.
 
 - **Tasks** — dense table with sorting, filters, pagination, quick view and bulk actions.
 - **Board** — Kanban columns by status with drag-and-drop. All projects includes unassigned tasks and groups related statuses. A card may move only to a status in its own project workflow.

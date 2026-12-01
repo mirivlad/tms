@@ -120,7 +120,7 @@ return [
     'dashboard.overdue.many' => 'Overdue tasks',
     'dashboard.layout_stats' => 'Task counters',
     'dashboard.layout_customize' => 'Customize dashboard',
-    'dashboard.layout_help' => 'Drag a widget by its corner handle. Drop above or below a row to make a full-width row, or beside a widget to share the row (up to three). Arrow keys on the handle move widgets. Save to apply, or cancel.',
+    'dashboard.layout_help' => 'Drag by a corner handle. Drop above or below a widget to stack in its column, at its side to create a column, or between full-width bands to create a new band. Save or cancel.',
     'dashboard.layout_drag' => 'Move widget',
     'dashboard.layout_hide' => 'Hide widget',
     'dashboard.layout_restore' => 'Hidden widgets — click to restore',

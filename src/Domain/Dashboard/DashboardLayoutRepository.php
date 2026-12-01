@@ -9,7 +9,7 @@ final class DashboardLayoutRepository
 {
     public function __construct(private readonly PDO $db) {}
 
-    /** @return array{rows:list<list<string>>,hidden:list<string>} */
+    /** @return array{bands:list<list<list<string>>>,hidden:list<string>} */
     public function getForUser(int $userId): array
     {
         $stmt = $this->db->prepare('SELECT layout_json FROM user_dashboard_layouts WHERE user_id = :user_id');
@@ -21,7 +21,7 @@ final class DashboardLayoutRepository
             : DashboardLayout::DEFAULTS;
     }
 
-    /** @param array{rows:list<list<string>>,hidden:list<string>} $layout */
+    /** @param array{bands:list<list<list<string>>>,hidden:list<string>} $layout */
     public function saveForUser(int $userId, array $layout): void
     {
         $sql = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'

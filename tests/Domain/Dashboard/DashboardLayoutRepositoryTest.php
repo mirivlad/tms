@@ -23,7 +23,7 @@ final class DashboardLayoutRepositoryTest extends TestCase
         self::assertSame(DashboardLayout::DEFAULTS, $repository->getForUser(2));
         $repository->saveForUser(2, DashboardLayout::normalize(['tip' => 'hidden']));
         $repository->saveForUser(1, DashboardLayout::normalize(['teams' => 'full']));
-        self::assertSame(['teams'], $repository->getForUser(1)['rows'][0]);
+        self::assertSame([['teams']], $repository->getForUser(1)['bands'][0]);
         self::assertSame(['tip'], $repository->getForUser(2)['hidden']);
         $repository->resetForUser(1);
         self::assertSame(DashboardLayout::DEFAULTS, $repository->getForUser(1));
@@ -37,7 +37,7 @@ final class DashboardLayoutRepositoryTest extends TestCase
         $legacy = ['stats'=>'full','tip'=>'hidden','status'=>'left','projects'=>'left','teams'=>'hidden','overdue'=>'right','next'=>'right','stuck'=>'full'];
         $db->prepare('INSERT INTO user_dashboard_layouts VALUES (1, ?)')->execute([json_encode($legacy, JSON_THROW_ON_ERROR)]);
         $repository = new DashboardLayoutRepository($db);
-        $expected = ['rows'=>[['stats'],['status','overdue'],['projects','next'],['stuck']], 'hidden'=>['tip','teams']];
+        $expected = ['bands'=>[[['stats']],[['status','projects'],['overdue','next']],[['stuck']]], 'hidden'=>['tip','teams']];
         self::assertSame($expected, $repository->getForUser(1));
         $repository->saveForUser(1, $expected);
         self::assertSame($expected, $repository->getForUser(1));

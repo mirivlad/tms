@@ -221,7 +221,7 @@ final class DashboardController
         } else {
             $raw = $body['layout'] ?? null;
             $data = is_string($raw) && strlen($raw) <= 8192 ? json_decode($raw, true) : null;
-            if (!is_array($data) || !is_array($data['rows'] ?? null) || !is_array($data['hidden'] ?? null)) {
+            if (!is_array($data) || !is_array($data['bands'] ?? $data['rows'] ?? null) || !is_array($data['hidden'] ?? null)) {
                 return $response->withStatus(422);
             }
             $this->layouts->saveForUser($userId, DashboardLayout::normalize($data));

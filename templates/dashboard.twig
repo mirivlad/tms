@@ -21,14 +21,18 @@
         </div>
     </div>
     <div class="dashboard-layout" data-dashboard-layout>
-        {% for row in widget_layout.rows %}
-            <div class="dashboard-widget-row" data-widget-row style="--widget-count: {{ row|length }}">
-                {% for id in row %}
-                    {% include 'dashboard/widget.twig' with {widget_id: id, widget_label: t(widget_labels[id])} %}
+        {% for band in widget_layout.bands %}
+            <div class="dashboard-widget-row" data-widget-row style="--widget-count: {{ band|length }}">
+                {% for column in band %}
+                    <div class="dashboard-widget-column" data-widget-column>
+                        {% for id in column %}
+                            {% include 'dashboard/widget.twig' with {widget_id: id, widget_label: t(widget_labels[id])} %}
+                        {% endfor %}
+                    </div>
                 {% endfor %}
             </div>
         {% endfor %}
-        <section class="content-card" data-layout-empty {{ widget_layout.rows is not empty ? 'hidden' : '' }}><p class="muted">{{ t('dashboard.layout_empty') }}</p></section>
+        <section class="content-card" data-layout-empty {{ widget_layout.bands is not empty ? 'hidden' : '' }}><p class="muted">{{ t('dashboard.layout_empty') }}</p></section>
     </div>
     <div class="dashboard-hidden-tray" data-hidden-tray hidden>
         <strong>{{ t('dashboard.layout_restore') }}</strong>

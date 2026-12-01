@@ -148,81 +148,88 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         assert.ok(files.y-(fields.y+fields.height)<16,'Project overview has a gap');
         await page.setViewportSize({width:390,height:900});
         assert.equal(await page.locator('.overview-column').count(),2);
-        // Direct manipulation of real widgets, including row splitting and merging.
+        // Direct manipulation: independent stacks, overlay tools and row splitting.
         await page.setViewportSize({width:1600,height:1500});
         await page.goto('/dashboard');
         const grid = page.locator('[data-dashboard-layout]');
         const editor = page.locator('[data-dashboard-editor]');
         const form = editor.locator('[data-dashboard-layout-form]');
         const widget = id => grid.locator('[data-widget-id="'+id+'"]');
-        const rows = () => grid.locator('[data-widget-row]').evaluateAll(nodes=>nodes.map(row=>[...row.children].map(node=>node.dataset.widgetId)));
-        const initialRows = await rows();
-        assert.deepEqual(initialRows,[['stats'],['tip'],['status','overdue'],['projects','next'],['teams','stuck']]);
-        assert.equal(await widget('stats').locator('[data-widget-handle]').count(),1);
+        const bands = () => grid.locator('[data-widget-row]').evaluateAll(nodes=>nodes.map(row=>[...row.children].map(col=>[...col.children].map(node=>node.dataset.widgetId))));
+        const initialBands = await bands();
+        assert.deepEqual(initialBands,[[['stats']],[['tip']],[['status','projects','teams'],['overdue','next','stuck']]]);
+        const bounds = async id => (await widget(id).locator('[data-dashboard-widget]').boundingBox());
+        const normal = await bounds('stats');
+        assert.equal(await widget('stats').locator('[data-widget-handle]').isVisible(),false);
         await editor.locator('[data-layout-edit]').click();
-
-        const drag = async (id, target, side) => {
-            const handle = widget(id).locator('[data-widget-handle]');
+        assert.equal(await widget('stats').locator('[data-widget-handle]').isVisible(),true);
+        const editing = await bounds('stats');
+        assert.equal(normal.width,editing.width);
+        assert.equal(normal.height,editing.height);
+        assert.equal(await widget('stats').locator('[data-dashboard-widget]').evaluate(node=>getComputedStyle(node).paddingTop),'0px');
+        const drag = async (id,target,kind) => {
+            const handle=widget(id).locator('[data-widget-handle]');
             await handle.scrollIntoViewIfNeeded();
-            const from = await handle.boundingBox();
-            const to = await widget(target).boundingBox();
+            const from=await handle.boundingBox();
+            const to=await widget(target).boundingBox();
             assert.ok(from && to);
-            const x = side === 'left' ? to.x + 8 : to.x + to.width - 8;
-            const y = side === 'above' ? to.y + 3 : to.y + to.height / 2;
-            await page.mouse.move(from.x + from.width/2,from.y + from.height/2);
+            let x=to.x+to.width/2, y=to.y+to.height-3;
+            if(kind==='side'){x=to.x+to.width-8;y=to.y+to.height/2;}
+            if(kind==='left'){x=to.x+8;y=to.y+to.height/2;}
+            if(kind==='row'){const band=await widget(target).locator('../..').boundingBox();y=band.y-6;}
+            await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
             await page.mouse.down();
             await page.mouse.move(x,y,{steps:20});
-            const indicator = editor.locator('[data-drop-line]');
+            const indicator=editor.locator('[data-drop-line]');
             await indicator.waitFor({state:'visible'});
-            assert.equal(await indicator.getAttribute('data-drop-kind'),side === 'above'?'row':'side');
+            assert.equal(await indicator.getAttribute('data-drop-kind'),kind==='left'?'side':kind);
             await page.mouse.up();
             assert.equal(await indicator.isVisible(),false);
         };
-        // One full-width widget becomes a pair, then a three-column row.
-        await drag('status','tip','right');
-        assert.deepEqual((await rows())[1],['tip','status']);
-        await drag('projects','status','right');
-        assert.deepEqual((await rows())[1],['tip','status','projects']);
-        const widths = await Promise.all(['tip','status','projects'].map(async id=>(await widget(id).boundingBox()).width));
-        assert.ok(Math.max(...widths)-Math.min(...widths)<2,'Three equal-width widgets');
-        const gridWidth = (await grid.boundingBox()).width;
-        assert.ok(Math.abs(widths[0]*3+24-gridWidth)<3,'Three columns fill the row');
-        // Inserting above creates a new full-width row and expands the remaining pair.
-        await drag('projects','tip','above');
-        assert.deepEqual((await rows()).slice(1,3),[['projects'],['tip','status']]);
-        assert.ok(Math.abs((await widget('projects').boundingBox()).width-gridWidth)<2);
-        assert.ok((await widget('tip').boundingBox()).width>widths[0]);
-        // A widget can be reordered within the same row.
-        await drag('status','tip','left');
-        assert.deepEqual((await rows())[2],['status','tip']);
+        // Exact reported bug: counters directly below overdue, not below the left column.
+        await drag('stats','overdue','stack');
+        assert.deepEqual((await bands())[1],[['status','projects','teams'],['overdue','stats','next','stuck']]);
+        const overdueBox=await widget('overdue').boundingBox(), stats=await widget('stats').boundingBox();
+        assert.ok(Math.abs(stats.y-overdueBox.y-overdueBox.height-12)<2,'Counters immediately below overdue');
+        assert.equal(stats.width,overdueBox.width);
+        // Add a third column, then extract a widget into a full-width band.
+        await drag('projects','overdue','side');
+        assert.deepEqual((await bands())[1],[['status','teams'],['overdue','stats','next','stuck'],['projects']]);
+        const widths=await Promise.all(['status','overdue','projects'].map(async id=>(await widget(id).boundingBox()).width));
+        assert.ok(Math.max(...widths)-Math.min(...widths)<2);
+        await drag('projects','status','row');
+        assert.deepEqual((await bands()).slice(1),[[['projects']],[['status','teams'],['overdue','stats','next','stuck']]]);
+        assert.ok(Math.abs((await widget('projects').boundingBox()).width-(await grid.boundingBox()).width)<2);
+        // Reorder vertically inside a column.
+        await drag('next','overdue','stack');
+        assert.deepEqual((await bands())[2][1],['overdue','next','stats','stuck']);
         await widget('tip').locator('[data-widget-hide]').click();
         assert.equal(await widget('tip').count(),0);
-        assert.ok(Math.abs((await widget('status').boundingBox()).width-gridWidth)<2);
         await editor.locator('[data-restore-widget=tip]').click();
-        assert.deepEqual((await rows()).at(-1),['tip']);
-        const custom = await rows();
+        assert.deepEqual((await bands()).at(-1),[['tip']]);
+        const custom=await bands();
         await Promise.all([page.waitForNavigation(),form.locator('button[value=save]').click()]);
-        assert.deepEqual(await rows(),custom);
+        assert.deepEqual(await bands(),custom);
+        assert.equal(await widget('stats').locator('[data-widget-handle]').isVisible(),false);
         await page.reload();
-        assert.deepEqual(await rows(),custom);
+        assert.deepEqual(await bands(),custom);
         await showTask('.dashboard-next-card [data-task-preview="'+taskId+'"]');
-        // Cancel does not overwrite the saved layout.
         await editor.locator('[data-layout-edit]').click();
         await widget('stats').locator('[data-widget-hide]').click();
         await editor.locator('[data-layout-cancel]').click();
-        assert.deepEqual(await rows(),custom);
-        // Responsive layout: logical rows stack rather than overflowing.
+        assert.deepEqual(await bands(),custom);
+        assert.equal(await widget('stats').locator('[data-widget-handle]').isVisible(),false);
         await page.setViewportSize({width:390,height:900});
         assert.ok(await grid.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Dashboard widgets overflow mobile');
         await editor.locator('[data-layout-edit]').click();
         assert.ok(await editor.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Editor overflows mobile');
-        for (const id of custom.flat()) await widget(id).locator('[data-widget-hide]').click();
-        assert.deepEqual(await rows(),[]);
+        for(const id of custom.flat(2)) await widget(id).locator('[data-widget-hide]').click();
+        assert.deepEqual(await bands(),[]);
         await Promise.all([page.waitForNavigation(),form.locator('button[value=save]').click()]);
-        assert.deepEqual(await rows(),[]);
+        assert.deepEqual(await bands(),[]);
         await editor.locator('[data-layout-edit]').click();
         await Promise.all([page.waitForNavigation(),form.locator('button[value=reset]').click()]);
-        assert.deepEqual(await rows(),initialRows);
+        assert.deepEqual(await bands(),initialBands);
         assert.deepEqual(errors,[]);
         console.log('UI/UX browser regression passed: dashboard, task filters, previews, kanban, calendar, edit form, project overview.');
     } finally { await browser.close(); }

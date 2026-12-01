@@ -687,15 +687,13 @@ label { gap: 5px; }
 /* Direct dashboard layout editor. Widgets retain their natural height. */
 .dashboard-editor [hidden] { display: none !important; }
 .dashboard-layout { display: grid; gap: 12px; min-width: 0; }
-.dashboard-widget-row { display: grid; grid-template-columns: repeat(var(--widget-count), minmax(0, 1fr)); gap: 12px; align-items: start; min-width: 0; }
+.dashboard-widget-row { display: grid; grid-template-columns: repeat(var(--widget-count), minmax(0, 1fr)); gap: 12px; align-items: stretch; min-width: 0; }
+.dashboard-widget-column { display: grid; align-content: start; gap: 12px; min-width: 0; }
 .dashboard-widget { position: relative; min-width: 0; overflow-wrap: anywhere; }
 .dashboard-widget > section { margin: 0; min-width: 0; }
-.dashboard-widget > .content-card > .section-heading { padding-inline-end: 30px; }
-.dashboard-editor.is-editing .dashboard-widget > .content-card > .section-heading { padding-inline-end: 60px; }
-.dashboard-widget .dashboard-stats { padding-top: 28px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
-.dashboard-widget .dashboard-tip { grid-template-columns: minmax(0, 1fr); gap: 4px; padding-inline-end: 36px; }
-.dashboard-editor.is-editing .dashboard-widget .dashboard-tip { padding-inline-end: 65px; }
-.dashboard-widget-tools { position: absolute; top: 4px; right: 6px; display: flex; gap: 3px; z-index: 1; }
+.dashboard-widget .dashboard-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+.dashboard-widget .dashboard-tip { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.dashboard-widget-tools { position: absolute; top: 4px; right: 6px; display: flex; gap: 3px; z-index: 3; background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; box-shadow: 0 2px 6px var(--shadow); }
 .dashboard-widget-tools button { border: 0; padding: 0; width: 26px; height: 24px; min-height: 0; display: grid; place-items: center; border-radius: 4px; color: var(--muted); background: transparent; font-size: 19px; line-height: 1; }
 .dashboard-widget-tools button:hover, .dashboard-widget-tools button:focus-visible { background: var(--surface-2); color: var(--text); }
 .dashboard-widget-handle { cursor: grab; touch-action: none; user-select: none; }
