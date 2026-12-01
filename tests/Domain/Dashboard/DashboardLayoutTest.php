@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Tms\Tests\Domain\Dashboard;
@@ -8,29 +9,36 @@ use Tms\Domain\Dashboard\DashboardLayout;
 
 final class DashboardLayoutTest extends TestCase
 {
-    public function testDefaultLayoutAndInvalidInput(): void
+    public function testDefaultsAndMalformedInput(): void
     {
-        self::assertSame(DashboardLayout::DEFAULTS, DashboardLayout::normalize(null, null));
-        self::assertSame(DashboardLayout::DEFAULTS, DashboardLayout::normalize(['bad', [], 4], ['stats' => 'malicious']));
+        self::assertSame(DashboardLayout::DEFAULTS, DashboardLayout::normalize(null));
+        self::assertSame(DashboardLayout::DEFAULTS, DashboardLayout::normalize(['bad' => 'bad']));
+        self::assertSame(DashboardLayout::DEFAULTS, DashboardLayout::normalize(['rows' => 'bad']));
+        self::assertSame(DashboardLayout::DEFAULTS, DashboardLayout::normalize(DashboardLayout::DEFAULTS));
     }
 
-    public function testReorderHideAndResizeWithoutLosingWidgets(): void
+    public function testRowSizesOrderAndHiddenArePreserved(): void
     {
-        $layout = DashboardLayout::normalize(['next', 'status', 'next', 'tip'], ['next' => 'full', 'status' => 'hidden', 'tip' => 'right']);
-        self::assertSame(['next', 'status', 'tip'], array_slice(array_keys($layout), 0, 3));
-        self::assertCount(8, $layout);
-        self::assertSame('full', $layout['next']);
-        self::assertSame('hidden', $layout['status']);
-        self::assertSame('right', $layout['tip']);
-        self::assertSame(['next'], DashboardLayout::bands($layout)[0]['full']);
+        $layout = ['rows' => [['next'], ['stats','projects','status'], ['overdue','stuck']], 'hidden' => ['tip','teams']];
+        self::assertSame($layout, DashboardLayout::normalize($layout));
     }
 
-    public function testDefaultIndependentColumns(): void
+    public function testInvalidDuplicatesAndExcessColumnsAreNormalized(): void
     {
-        $bands = DashboardLayout::bands(DashboardLayout::DEFAULTS);
-        self::assertSame(['stats'], $bands[0]['full']);
-        self::assertSame(['tip'], $bands[1]['full']);
-        self::assertSame(['status', 'projects', 'teams'], $bands[2]['left']);
-        self::assertSame(['overdue', 'next', 'stuck'], $bands[2]['right']);
+        $layout = DashboardLayout::normalize(['rows' => [['next','next','invalid','stats','projects','status'], [], 'wrong'], 'hidden' => ['next','tip','teams','tip',42]]);
+        self::assertSame([['next','stats','projects'],['status'],['overdue'],['stuck']], $layout['rows']);
+        self::assertSame(['tip','teams'], $layout['hidden']);
+    }
+
+    public function testLegacyLayoutIsMigratedWithoutLosingWidgets(): void
+    {
+        $legacy = ['next'=>'full','stats'=>'hidden','tip'=>'full','status'=>'left','projects'=>'left','teams'=>'hidden','overdue'=>'right','stuck'=>'right'];
+        self::assertSame(['rows'=>[['next'],['tip'],['status','overdue'],['projects','stuck']], 'hidden'=>['stats','teams']], DashboardLayout::normalize($legacy));
+    }
+
+    public function testAllWidgetsCanBeHidden(): void
+    {
+        $layout = ['rows'=>[], 'hidden'=>DashboardLayout::WIDGETS];
+        self::assertSame($layout, DashboardLayout::normalize($layout));
     }
 }

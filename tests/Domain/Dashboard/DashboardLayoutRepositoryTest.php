@@ -16,18 +16,31 @@ final class DashboardLayoutRepositoryTest extends TestCase
         $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $db->exec('CREATE TABLE user_dashboard_layouts (user_id INTEGER PRIMARY KEY, layout_json TEXT NOT NULL)');
         $repository = new DashboardLayoutRepository($db);
-        $layout = DashboardLayout::normalize(['next', 'stats'], ['stats' => 'hidden', 'next' => 'full']);
+        $layout = DashboardLayout::normalize(['next' => 'full', 'stats' => 'hidden']);
         self::assertSame(DashboardLayout::DEFAULTS, $repository->getForUser(1));
         $repository->saveForUser(1, $layout);
         self::assertSame($layout, (new DashboardLayoutRepository($db))->getForUser(1));
         self::assertSame(DashboardLayout::DEFAULTS, $repository->getForUser(2));
-        $repository->saveForUser(2, ['tip' => 'hidden']);
-        $repository->saveForUser(1, ['teams' => 'full']);
-        self::assertSame('full', $repository->getForUser(1)['teams']);
-        self::assertSame('hidden', $repository->getForUser(2)['tip']);
+        $repository->saveForUser(2, DashboardLayout::normalize(['tip' => 'hidden']));
+        $repository->saveForUser(1, DashboardLayout::normalize(['teams' => 'full']));
+        self::assertSame(['teams'], $repository->getForUser(1)['rows'][0]);
+        self::assertSame(['tip'], $repository->getForUser(2)['hidden']);
         $repository->resetForUser(1);
         self::assertSame(DashboardLayout::DEFAULTS, $repository->getForUser(1));
-        self::assertSame('hidden', $repository->getForUser(2)['tip']);
+        self::assertSame(['tip'], $repository->getForUser(2)['hidden']);
+    }
+
+    public function testLegacyStoredLayoutIsReadableAndCanBeSavedInNewFormat(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec('CREATE TABLE user_dashboard_layouts (user_id INTEGER PRIMARY KEY, layout_json TEXT NOT NULL)');
+        $legacy = ['stats'=>'full','tip'=>'hidden','status'=>'left','projects'=>'left','teams'=>'hidden','overdue'=>'right','next'=>'right','stuck'=>'full'];
+        $db->prepare('INSERT INTO user_dashboard_layouts VALUES (1, ?)')->execute([json_encode($legacy, JSON_THROW_ON_ERROR)]);
+        $repository = new DashboardLayoutRepository($db);
+        $expected = ['rows'=>[['stats'],['status','overdue'],['projects','next'],['stuck']], 'hidden'=>['tip','teams']];
+        self::assertSame($expected, $repository->getForUser(1));
+        $repository->saveForUser(1, $expected);
+        self::assertSame($expected, $repository->getForUser(1));
     }
 
     public function testCorruptedStoredLayoutFallsBackToDefaults(): void
