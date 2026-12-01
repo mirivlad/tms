@@ -1,7 +1,7 @@
 <div class="dashboard-widget" data-widget-id="{{ widget_id }}" data-widget-label="{{ widget_label }}">
-    <div class="dashboard-widget-tools">
+    <div class="dashboard-widget-tools" hidden>
         <button type="button" class="dashboard-widget-handle" data-widget-handle aria-label="{{ t('dashboard.layout_drag') }}: {{ widget_label }}" title="{{ t('dashboard.layout_drag') }}">⠿</button>
-        <button type="button" class="dashboard-widget-hide" data-widget-hide aria-label="{{ t('dashboard.layout_hide') }}: {{ widget_label }}" title="{{ t('dashboard.layout_hide') }}" hidden>×</button>
+        <button type="button" class="dashboard-widget-hide" data-widget-hide aria-label="{{ t('dashboard.layout_hide') }}: {{ widget_label }}" title="{{ t('dashboard.layout_hide') }}">×</button>
     </div>
     {% include 'dashboard/' ~ widget_id ~ '.twig' %}
 </div>

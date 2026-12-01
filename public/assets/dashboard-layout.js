@@ -25,19 +25,25 @@
         for (const button of tray.querySelectorAll('[data-restore-widget]')) {
             button.hidden = !state.hidden.includes(button.dataset.restoreWidget);
         }
-        empty.hidden = state.rows.length !== 0;
-        for (const node of widgets.values()) node.querySelector('[data-widget-hide]').hidden = !editing;
+        empty.hidden = state.bands.length !== 0;
+        for (const node of widgets.values()) node.querySelector('.dashboard-widget-tools').hidden = !editing;
     };
     const render = () => {
         // Keep real widget DOM nodes, links and current content; never rebuild their HTML.
         for (const node of widgets.values()) stash.append(node);
         grid.querySelectorAll('[data-widget-row]').forEach(row => row.remove());
-        for (const ids of state.rows) {
+        for (const columns of state.bands) {
             const row = document.createElement('div');
             row.className = 'dashboard-widget-row';
             row.dataset.widgetRow = '';
-            row.style.setProperty('--widget-count', String(ids.length));
-            for (const id of ids) row.append(widgets.get(id));
+            row.style.setProperty('--widget-count', String(columns.length));
+            for (const ids of columns) {
+                const column = document.createElement('div');
+                column.className = 'dashboard-widget-column';
+                column.dataset.widgetColumn = '';
+                for (const id of ids) column.append(widgets.get(id));
+                row.append(column);
+            }
             grid.insertBefore(row, empty);
         }
         sync();
@@ -51,32 +57,47 @@
         editor.querySelector('[data-layout-hint]').hidden = !value;
         sync();
     };
+    const clean = bands => bands.map(band => band.filter(column => column.length)).filter(band => band.length);
+    const position = (id, bands = state.bands) => {
+        for (let b = 0; b < bands.length; b++) {
+            for (let c = 0; c < bands[b].length; c++) {
+                const slot = bands[b][c].indexOf(id);
+                if (slot !== -1) return {band: b, column: c, slot};
+            }
+        }
+        return null;
+    };
     const applyMove = (id, target) => {
         if (!target) return false;
-        const rows = state.rows.map(row => [...row]);
-        const source = rows.findIndex(row => row.includes(id));
-        if (source < 0) return false;
-        const destination = target.row;
+        const bands = structuredClone(state.bands);
+        const source = position(id, bands);
+        if (!source) return false;
+        const origin = bands[source.band][source.column];
+        const destination = bands[target.band];
         if (target.kind === 'side') {
-            if (!rows[destination] || rows[destination].filter(item => item !== id).length >= max) return false;
-            const sourceIndex = rows[source].indexOf(id);
+            if (!destination || destination.filter((col, i) => !(source.band === target.band && source.column === i && col.length === 1)).length >= max) return false;
+            origin.splice(source.slot, 1);
+            destination.splice(target.slot, 0, [id]);
+        } else if (target.kind === 'stack') {
+            const column = destination?.[target.column];
+            if (!column) return false;
             let slot = target.slot;
-            if (source === destination && sourceIndex < slot) slot--;
-            rows[source].splice(sourceIndex, 1);
-            rows[destination].splice(slot, 0, id);
+            if (column === origin && source.slot < slot) slot--;
+            origin.splice(source.slot, 1);
+            column.splice(slot, 0, id);
         } else {
-            rows[source] = rows[source].filter(item => item !== id);
-            rows.splice(destination, 0, [id]);
+            origin.splice(source.slot, 1);
+            bands.splice(target.band, 0, [[id]]);
         }
-        const next = rows.filter(row => row.length);
-        if (JSON.stringify(next) === JSON.stringify(state.rows)) return false;
-        state.rows = next;
+        const next = clean(bands);
+        if (JSON.stringify(next) === JSON.stringify(state.bands)) return false;
+        state.bands = next;
         render();
         announce();
         return true;
     };
     const hide = id => {
-        state.rows = state.rows.map(row => row.filter(item => item !== id)).filter(row => row.length);
+        state.bands = clean(state.bands.map(band => band.map(column => column.filter(item => item !== id))));
         if (!state.hidden.includes(id)) state.hidden.push(id);
         render();
         announce();
@@ -85,7 +106,7 @@
     const restore = id => {
         if (!state.hidden.includes(id)) return;
         state.hidden = state.hidden.filter(item => item !== id);
-        state.rows.push([id]);
+        state.bands.push([[id]]);
         render();
         announce();
         widgets.get(id).querySelector('[data-widget-handle]').focus();
@@ -106,37 +127,45 @@
         if (editing && button) hide(button.closest('[data-widget-id]').dataset.widgetId);
     });
 
-    // Determine a real insertion boundary using current row and widget geometry.
-    // The top/bottom edges always create a new row; the middle shares a row.
+    // Outer gaps insert a full-width band. Within a band, the top/bottom
+    // of a card inserts into its own column, while the sides create a column.
     const locate = (x, y, id) => {
         const root = grid.getBoundingClientRect();
         if (x < root.left - 18 || x > root.right + 18 || y < root.top - 24 || y > root.bottom + 24) return null;
-        const rows = [...grid.querySelectorAll('[data-widget-row]')];
-        const horizontal = (row, at) => ({kind: 'row', row, x: root.left, y: at - 2, w: root.width, h: 4});
-        for (let i = 0; i < rows.length; i++) {
-            const rect = rows[i].getBoundingClientRect();
-            const children = [...rows[i].children];
-            const topEdge = Math.min(20, ...children.map(child => child.getBoundingClientRect().height * .25));
-            const bottomEdge = Math.min(20, rect.height * .25);
-            if (y < rect.top + topEdge) return horizontal(i, rect.top - 5);
-            if (y > rect.bottom - bottomEdge && y <= rect.bottom + 5) return horizontal(i + 1, rect.bottom + 5);
-            if (y > rect.bottom + 5) continue;
-            if (state.rows[i].filter(item => item !== id).length >= max) {
-                return y < rect.top + rect.height / 2 ? horizontal(i, rect.top - 5) : horizontal(i + 1, rect.bottom + 5);
+        const bands = [...grid.querySelectorAll('[data-widget-row]')];
+        const horizontal = (band, at) => ({kind:'row', band, x:root.left, y:at-2, w:root.width, h:4});
+        const source = position(id);
+        for (let b=0;b<bands.length;b++) {
+            const rect = bands[b].getBoundingClientRect();
+            if (y < rect.top) return horizontal(b,rect.top-6);
+            if (y > rect.bottom) continue;
+            const columns = [...bands[b].children];
+            const stacked = columns.length>1 && Math.abs(columns[0].getBoundingClientRect().top-columns[1].getBoundingClientRect().top)>5;
+            let c = columns.findIndex(col => {
+                const r=col.getBoundingClientRect();
+                return stacked ? y<=r.bottom+6 : x<=r.right+6;
+            });
+            if (c<0) c=columns.length-1;
+            const col=columns[c].getBoundingClientRect();
+            const cards=[...columns[c].children];
+            const canSide = state.bands[b].length - (source.band===b && state.bands[b][source.column].length===1 ? 1:0) < max;
+            // Keep the entire empty part of a column available for stacking.
+            const hit=cards.findIndex(card=>{const r=card.getBoundingClientRect();return y>=r.top && y<=r.bottom;});
+            if (canSide && !stacked && hit>=0) {
+                const r=cards[hit].getBoundingClientRect();
+                const edge=Math.min(48,col.width*.20);
+                const verticalEdge=Math.min(16,r.height*.20);
+                if (y>r.top+verticalEdge && y<r.bottom-verticalEdge && (x<col.left+edge || x>col.right-edge)) {
+                    const left=x<col.left+edge;
+                    return {kind:'side',band:b,slot:c+(left?0:1),x:(left?col.left:col.right)-2,y:rect.top,w:4,h:rect.height};
+                }
             }
-            const stacked = children.length > 1 && Math.abs(children[0].getBoundingClientRect().top - children[1].getBoundingClientRect().top) > 5;
-            if (stacked) {
-                const slot = children.findIndex(child => y < child.getBoundingClientRect().top + child.getBoundingClientRect().height / 2);
-                const index = slot < 0 ? children.length : slot;
-                const anchor = children[Math.min(index, children.length - 1)].getBoundingClientRect();
-                return {kind: 'side', row: i, slot: index, x: anchor.left, y: (index === children.length ? anchor.bottom : anchor.top) - 2, w: anchor.width, h: 4};
-            }
-            const slot = children.findIndex(child => x < child.getBoundingClientRect().left + child.getBoundingClientRect().width / 2);
-            const index = slot < 0 ? children.length : slot;
-            const anchor = children[Math.min(index, children.length - 1)].getBoundingClientRect();
-            return {kind: 'side', row: i, slot: index, x: (index === children.length ? anchor.right : anchor.left) - 2, y: rect.top, w: 4, h: rect.height};
+            const before=cards.findIndex(card=>{const r=card.getBoundingClientRect();return y<r.top+r.height/2;});
+            const slot=before<0?cards.length:before;
+            const anchor=cards[Math.min(slot,cards.length-1)].getBoundingClientRect();
+            return {kind:'stack',band:b,column:c,slot,x:col.left,y:(slot===cards.length?anchor.bottom+5:anchor.top-5)-2,w:col.width,h:4};
         }
-        return horizontal(rows.length, root.bottom + 5);
+        return horizontal(bands.length,root.bottom+6);
     };
     const preview = () => {
         if (!drag?.started) return;
@@ -177,7 +206,7 @@
     };
     editor.addEventListener('pointerdown', event => {
         const handle = event.target.closest('[data-widget-handle]');
-        if (!handle || !event.isPrimary || event.button !== 0 || drag) return;
+        if (!editing || !handle || !event.isPrimary || event.button !== 0 || drag) return;
         const node = handle.closest('[data-widget-id]');
         drag = {id: node.dataset.widgetId, node, handle, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, started: false, target: null};
         handle.setPointerCapture(event.pointerId);
@@ -217,19 +246,24 @@
         event.preventDefault();
         setEditing(true);
         const id = handle.closest('[data-widget-id]').dataset.widgetId;
-        const row = state.rows.findIndex(items => items.includes(id));
-        const slot = state.rows[row].indexOf(id);
-        const length = state.rows[row].length;
+        const {band,column,slot} = position(id);
+        const stack = state.bands[band][column];
         let target = null;
-        if (event.key === 'ArrowUp') target = {kind: 'row', row: row === 0 ? 0 : row - (length === 1 ? 1 : 0)};
-        if (event.key === 'ArrowDown') target = {kind: 'row', row: Math.min(state.rows.length, row + (length === 1 ? 2 : 1))};
+        if (event.key === 'ArrowUp') {
+            target = slot>0 ? {kind:'stack',band,column,slot:slot-1}
+                : {kind:'row',band:Math.max(0,band-(stack.length===1 && state.bands[band].length===1?1:0))};
+        }
+        if (event.key === 'ArrowDown') {
+            target = slot<stack.length-1 ? {kind:'stack',band,column,slot:slot+2}
+                : {kind:'row',band:Math.min(state.bands.length,band+(stack.length===1 && state.bands[band].length===1?2:1))};
+        }
         if (event.key === 'ArrowLeft') {
-            if (slot > 0) target = {kind: 'side', row, slot: slot - 1};
-            else if (row > 0) target = {kind: 'side', row: row - 1, slot: state.rows[row - 1].length};
+            target = column>0 ? {kind:'stack',band,column:column-1,slot:state.bands[band][column-1].length}
+                : {kind:'side',band,slot:0};
         }
         if (event.key === 'ArrowRight') {
-            if (slot < length - 1) target = {kind: 'side', row, slot: slot + 2};
-            else if (row + 1 < state.rows.length) target = {kind: 'side', row: row + 1, slot: 0};
+            target = column<state.bands[band].length-1 ? {kind:'stack',band,column:column+1,slot:state.bands[band][column+1].length}
+                : {kind:'side',band,slot:column+1};
         }
         if (applyMove(id, target)) handle.focus({preventScroll: true});
     });
