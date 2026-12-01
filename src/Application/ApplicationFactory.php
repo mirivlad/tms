@@ -348,7 +348,7 @@ final class ApplicationFactory
         $projectAttachmentController = new ProjectAttachmentController($sessions, $projects, $projectAttachments, $attachmentPolicy, $attachmentStorage, $translator);
         $teamController = new TeamController($twig, $sessions, $teams, $projects, $tasks, $projectStatuses, $teamInvitations, $teamInvitationDelivery, $users, $translator);
         $teamInvitationController = new TeamInvitationController($twig, $sessions, $teamInvitations, $translator);
-        $dashboardController = new DashboardController($twig, $sessions, $tasks, $statuses, $projects, $teams, $dashboardTips, $translator);
+        $dashboardController = new DashboardController($twig, $sessions, $tasks, $statuses, $projects, $teams, $dashboardTips, $translator, new \Tms\Domain\Dashboard\DashboardLayoutRepository($db));
         $taskController = new TaskController($twig, $sessions, $tasks, $eventPublisher, $checklists, $savedViews, $recurrences, $attachments, $statuses, $taskTypes, $customers, $projects, $projectStatuses, $projectCustomFields, $teams, $discussionReads, $customFields, $customValues, $customValueCodec, $taskListSorter, $translator, $descriptionSanitizer);
         $taskDeleteController = new TaskDeleteController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage);
         $taskBulkController = new TaskBulkController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage, $translator);
@@ -525,6 +525,7 @@ final class ApplicationFactory
         $app->post('/locale', [$localeController, 'switch']);
 
         $app->get('/dashboard', [$dashboardController, 'show'])->add($requireAuth);
+        $app->post('/dashboard/layout', [$dashboardController, 'saveLayout'])->add($requireAuth);
         $app->get('/teams', [$teamController, 'index'])->add($requireAuth);
         $app->post('/teams', [$teamController, 'create'])->add($requireAuth);
         $app->get('/teams/{id:[0-9]+}', [$teamController, 'show'])->add($requireAuth);

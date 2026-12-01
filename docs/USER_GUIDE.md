@@ -5,6 +5,9 @@
 ## Main views
 
 - **Dashboard** — counters, status distribution, upcoming deadlines, overdue and stale tasks, projects, teams and a daily tip. Undated tasks do not appear in the upcoming-deadline list. Related copies of a status are grouped, with links to their individual project scopes.
+
+Use **Customize dashboard** on the overview to rearrange the eight widgets with drag-and-drop or arrows, choose a left or right column or full width, or hide widgets. Save to persist the layout for your account on every device. Reset layout restores the standard overview. On narrow screens the columns stack automatically.
+
 - **Tasks** — dense table with sorting, filters, pagination, quick view and bulk actions.
 - **Board** — Kanban columns by status with drag-and-drop. All projects includes unassigned tasks and groups related statuses. A card may move only to a status in its own project workflow.
 - **Calendar** — tasks by planned time and deadline; tasks with neither date can use creation date in the corresponding mode.

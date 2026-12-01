@@ -1,0 +1,22 @@
+<section data-dashboard-widget="stats" class="stats-grid dashboard-stats" aria-label="{{ t('dashboard.stats_aria') }}">
+    <a class="stat-card stat-card-current" href="/tasks?project=all">
+        <span class="stat-value">{{ open_tasks }}</span>
+        <span class="stat-label">{{ tp('dashboard.current', open_tasks) }}</span>
+    </a>
+    <a class="stat-card stat-card-today" href="/tasks?project=all&amp;deadline_from={{ today_date }}&deadline_to={{ today_date }}">
+        <span class="stat-value">{{ today_tasks }}</span>
+        <span class="stat-label">{{ t('dashboard.today') }}</span>
+    </a>
+    <a class="stat-card stat-card-week" href="/tasks?project=all&amp;deadline_from={{ tomorrow_date }}&deadline_to={{ week_end_date }}">
+        <span class="stat-value">{{ week_tasks }}</span>
+        <span class="stat-label">{{ t('dashboard.week') }}</span>
+    </a>
+    <a class="stat-card stat-card-overdue" href="/tasks?project=all&amp;overdue=1">
+        <span class="stat-value">{{ overdue_tasks }}</span>
+        <span class="stat-label">{{ tp('dashboard.overdue', overdue_tasks) }}</span>
+    </a>
+    <a class="stat-card stat-card-urgent" href="/tasks?project=all&amp;priority=urgent">
+        <span class="stat-value">{{ urgent_tasks }}</span>
+        <span class="stat-label">{{ tp('dashboard.urgent', urgent_tasks) }}</span>
+    </a>
+</section>

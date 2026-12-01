@@ -9,6 +9,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Tms\Application\DashboardTipProvider;
+use Tms\Domain\Dashboard\DashboardLayout;
+use Tms\Domain\Dashboard\DashboardLayoutRepository;
 use Tms\Domain\Project\ProjectRepository;
 use Tms\Domain\Status\StatusRecord;
 use Tms\Domain\Status\StatusRepository;
@@ -29,6 +31,7 @@ final class DashboardController
         private readonly TeamRepository $teams,
         private readonly DashboardTipProvider $tips,
         private readonly Translator $translator,
+        private readonly DashboardLayoutRepository $layouts,
     ) {
     }
 
@@ -177,7 +180,10 @@ final class DashboardController
             }
         }
 
+        $layout = $this->layouts->getForUser($userId);
         return $this->view->render($response, 'dashboard.twig', [
+            'widget_layout' => $layout,
+            'widget_bands' => DashboardLayout::bands($layout),
             'csrf_token' => $this->csrfToken($request),
             'username' => $this->sessions->currentUsername(),
             'open_tasks' => count($openTasks),
@@ -204,6 +210,19 @@ final class DashboardController
             'team_summaries' => $teamSummaries,
             'tip' => $this->tips->forDay($this->translator->locale(), $userId, $now),
         ]);
+    }
+
+    public function saveLayout(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $userId = $this->sessions->currentUserId() ?? 0;
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+        if (($body['action'] ?? '') === 'reset') {
+            $this->layouts->resetForUser($userId);
+        } else {
+            $this->layouts->saveForUser($userId, DashboardLayout::normalize($body['order'] ?? null, $body['placement'] ?? null));
+        }
+        return $response->withHeader('Location', '/dashboard')->withStatus(303);
     }
 
     /** @param array<int, true> $completionIds */
