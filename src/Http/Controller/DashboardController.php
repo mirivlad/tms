@@ -183,7 +183,6 @@ final class DashboardController
         $layout = $this->layouts->getForUser($userId);
         return $this->view->render($response, 'dashboard.twig', [
             'widget_layout' => $layout,
-            'widget_bands' => DashboardLayout::bands($layout),
             'csrf_token' => $this->csrfToken($request),
             'username' => $this->sessions->currentUsername(),
             'open_tasks' => count($openTasks),
@@ -220,7 +219,12 @@ final class DashboardController
         if (($body['action'] ?? '') === 'reset') {
             $this->layouts->resetForUser($userId);
         } else {
-            $this->layouts->saveForUser($userId, DashboardLayout::normalize($body['order'] ?? null, $body['placement'] ?? null));
+            $raw = $body['layout'] ?? null;
+            $data = is_string($raw) && strlen($raw) <= 8192 ? json_decode($raw, true) : null;
+            if (!is_array($data) || !is_array($data['rows'] ?? null) || !is_array($data['hidden'] ?? null)) {
+                return $response->withStatus(422);
+            }
+            $this->layouts->saveForUser($userId, DashboardLayout::normalize($data));
         }
         return $response->withHeader('Location', '/dashboard')->withStatus(303);
     }

@@ -6,54 +6,46 @@
     projects: 'dashboard.projects_title', teams: 'dashboard.teams_title', overdue: 'dashboard.overdue',
     next: 'dashboard.next_tasks', stuck: 'dashboard.stuck_tasks'
 } %}
-<div class="dashboard-layout-toolbar">
-    <details class="dashboard-layout-settings" data-dashboard-settings>
-        <summary>{{ t('dashboard.layout_customize') }}</summary>
-        <form method="post" action="/dashboard/layout" data-dashboard-layout-form>
-            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-            <p class="muted">{{ t('dashboard.layout_help') }}</p>
-            <div class="dashboard-layout-list" data-dashboard-layout-list>
-                {% for id, placement in widget_layout %}
-                    <div class="dashboard-layout-row" data-widget-setting="{{ id }}">
-                        <input type="hidden" name="order[]" value="{{ id }}">
-                        <span class="dashboard-layout-handle" data-widget-drag draggable="true" aria-hidden="true">⋮⋮</span>
-                        <label for="widget-placement-{{ id }}">{{ t(widget_labels[id]) }}</label>
-                        <select id="widget-placement-{{ id }}" name="placement[{{ id }}]">
-                            {% for option in ['left', 'right', 'full', 'hidden'] %}
-                                <option value="{{ option }}" {{ placement == option ? 'selected' : '' }}>{{ t('dashboard.layout_' ~ option) }}</option>
-                            {% endfor %}
-                        </select>
-                        <div class="dashboard-layout-arrows">
-                            <button type="button" class="secondary compact" data-widget-up aria-label="{{ t('dashboard.layout_up') }}">↑</button>
-                            <button type="button" class="secondary compact" data-widget-down aria-label="{{ t('dashboard.layout_down') }}">↓</button>
-                        </div>
-                    </div>
+<div class="dashboard-editor" data-dashboard-editor data-state="{{ widget_layout|json_encode|e('html_attr') }}" data-max-columns="3" data-changed-label="{{ t('dashboard.layout_changed') }}">
+    <div class="dashboard-layout-toolbar">
+        <p class="muted dashboard-layout-hint" data-layout-hint hidden>{{ t('dashboard.layout_help') }}</p>
+        <div class="dashboard-layout-actions">
+            <button type="button" class="secondary compact" data-layout-edit aria-expanded="false">{{ t('dashboard.layout_customize') }}</button>
+            <form method="post" action="/dashboard/layout" data-dashboard-layout-form hidden>
+                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                <input type="hidden" name="layout" value="{{ widget_layout|json_encode|e('html_attr') }}" data-layout-value>
+                <button type="submit" name="action" value="save">{{ t('common.save') }}</button>
+                <button type="button" class="secondary" data-layout-cancel>{{ t('common.cancel') }}</button>
+                <button type="submit" class="secondary" name="action" value="reset">{{ t('dashboard.layout_reset') }}</button>
+            </form>
+        </div>
+    </div>
+    <div class="dashboard-layout" data-dashboard-layout>
+        {% for row in widget_layout.rows %}
+            <div class="dashboard-widget-row" data-widget-row style="--widget-count: {{ row|length }}">
+                {% for id in row %}
+                    {% include 'dashboard/widget.twig' with {widget_id: id, widget_label: t(widget_labels[id])} %}
                 {% endfor %}
             </div>
-            <div class="dashboard-layout-actions">
-                <button type="submit" name="action" value="save">{{ t('common.save') }}</button>
-                <button type="submit" class="secondary" name="action" value="reset">{{ t('dashboard.layout_reset') }}</button>
-            </div>
-        </form>
-    </details>
-</div>
-<div class="dashboard-layout" data-dashboard-layout>
-    {% for band in widget_bands %}
-        {% if band.full is not empty %}
-            {% for id in band.full %}{% include 'dashboard/' ~ id ~ '.twig' %}{% endfor %}
-        {% else %}
-            <div class="overview-columns">
-                <div class="overview-column">
-                    {% for id in band.left %}{% include 'dashboard/' ~ id ~ '.twig' %}{% endfor %}
-                </div>
-                <div class="overview-column">
-                    {% for id in band.right %}{% include 'dashboard/' ~ id ~ '.twig' %}{% endfor %}
-                </div>
-            </div>
-        {% endif %}
-    {% else %}
-        <section class="content-card"><p class="muted">{{ t('dashboard.layout_empty') }}</p></section>
-    {% endfor %}
+        {% endfor %}
+        <section class="content-card" data-layout-empty {{ widget_layout.rows is not empty ? 'hidden' : '' }}><p class="muted">{{ t('dashboard.layout_empty') }}</p></section>
+    </div>
+    <div class="dashboard-hidden-tray" data-hidden-tray hidden>
+        <strong>{{ t('dashboard.layout_restore') }}</strong>
+        <div class="dashboard-hidden-list">
+            {% for id in widget_labels|keys %}
+                <button type="button" class="secondary compact" data-restore-widget="{{ id }}" hidden>+ {{ t(widget_labels[id]) }}</button>
+            {% endfor %}
+        </div>
+    </div>
+    <div data-hidden-widgets hidden>
+        {% for id in widget_layout.hidden %}
+            {% include 'dashboard/widget.twig' with {widget_id: id, widget_label: t(widget_labels[id])} %}
+        {% endfor %}
+    </div>
+    <div class="dashboard-drop-line" data-drop-line hidden></div>
+    <div class="dashboard-drag-ghost" data-drag-ghost hidden></div>
+    <span class="dashboard-layout-live" data-layout-live role="status" aria-live="polite"></span>
 </div>
 {% endblock %}
 {% block scripts %}<script src="/assets/dashboard-layout.js" defer></script>{% endblock %}
