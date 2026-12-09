@@ -54,6 +54,8 @@ final class TranslatorTest extends TestCase
         $done = new StatusRecord(14, null, 1, 3, 'Готово', '', '#22c55e', 3, false, true, true);
         self::assertSame('Входящие', $translator->statusLabel($inbox));
         self::assertSame('Inbox', $translator->statusLabel($custom));
+        $independent = new StatusRecord(16, null, 1, null, 'Done', '', '#22c55e', 4, false, true, true);
+        self::assertSame('Done', $translator->statusLabel($independent));
         self::assertSame('Готово', $translator->statusLabel($done));
         self::assertSame('Inbox', $inbox->name);
         $translator->setLocale('en');

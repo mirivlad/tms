@@ -9,14 +9,14 @@
         "ext-fileinfo": "*",
         "ext-pdo": "*",
         "ext-sodium": "*",
-        "slim/slim": "^4.0",
-        "slim/psr7": "^1.8",
-        "slim/http": "^1.4",
-        "slim/twig-view": "^3.4",
+        "guzzlehttp/guzzle": "^7.0",
         "monolog/monolog": "^3.9",
-        "vlucas/phpdotenv": "^5.6",
-        "phpmailer/phpmailer": "^6.8",
-        "guzzlehttp/guzzle": "^7.0"
+        "phpmailer/phpmailer": "^7.4",
+        "slim/http": "^1.4",
+        "slim/psr7": "^1.8",
+        "slim/slim": "^4.0",
+        "slim/twig-view": "^3.4",
+        "vlucas/phpdotenv": "^5.6"
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1",

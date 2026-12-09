@@ -40,7 +40,7 @@ final class Translator
         if ($status === null) {
             return $fallback;
         }
-        if ($status->description !== '') {
+        if ($status->description !== '' || ($status->isProjectScoped() && $status->sourceStatusId === null)) {
             return $status->name;
         }
         $templates = [
