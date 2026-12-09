@@ -254,7 +254,7 @@ final class DashboardController
             if (!isset($result[$key])) {
                 $result[$key] = [
                     'id' => $status->id,
-                    'name' => $status->name,
+                    'name' => $this->translator->statusLabel($status),
                     'color' => $status->color,
                     'count' => 0,
                     'members' => [],

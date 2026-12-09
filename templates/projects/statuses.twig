@@ -21,7 +21,7 @@
     {% for status in statuses %}
         <article class="metadata-item">
             <div class="metadata-item-heading">
-                <strong><span class="status-dot" style="--status-color: {{ status.color }}"></span> {{ status.name }}</strong>
+                <strong><span class="status-dot" style="--status-color: {{ status.color }}"></span> {{ status_label(status) }}</strong>
                 <div class="metadata-badges">
                     {% if status.isDefault %}<span class="metadata-badge">{{ t('projects.workflow_default') }}</span>{% endif %}
                     {% if status.isCompletion %}<span class="metadata-badge">{{ t('projects.workflow_completion') }}</span>{% endif %}

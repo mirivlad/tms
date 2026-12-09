@@ -32,6 +32,8 @@ Custom fields support text, textarea, select, money, checkbox and checkbox-list 
 
 ## SMTP
 
+Container builds install the exact versions from the committed Composer lock file and audit production dependencies before publishing an image. SMTP uses the maintained PHPMailer 7.x series.
+
 Open **Administration → System notifications**. Configure host, port, TLS/SSL mode, credentials and sender identity, enable the transport, save and use **Send SMTP test email**.
 
 The SMTP password is encrypted before storage. The encryption key is either the external `NOTIFICATION_SECRET` or the automatically generated key in `tms-secrets`.

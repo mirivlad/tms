@@ -42,7 +42,7 @@
         </div>
         <div class="overview-status-list">
             {% for item in status_summary %}
-                <a href="/tasks?project={{ project.id }}&amp;status_id={{ item.status.id }}"><span><span class="status-dot" style="--status-color: {{ item.status.color }}"></span>{{ item.status.name }}</span><strong>{{ item.count }}</strong></a>
+                <a href="/tasks?project={{ project.id }}&amp;status_id={{ item.status.id }}"><span><span class="status-dot" style="--status-color: {{ item.status.color }}"></span>{{ status_label(item.status) }}</span><strong>{{ item.count }}</strong></a>
             {% endfor %}
         </div>
         {% if can_manage %}<a class="text-link" href="/projects/{{ project.id }}/statuses">{{ t('projects.action_statuses') }}</a>{% endif %}

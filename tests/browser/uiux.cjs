@@ -7,7 +7,7 @@ const password = process.env.UIUX_TEST_PASSWORD;
 assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
 
 (async () => {
-    const browser = await chromium.launch({headless: true});
+    const browser = await chromium.launch({headless: true, executablePath: process.env.UIUX_CHROMIUM_PATH || undefined});
     try {
         const page = await browser.newPage({baseURL, viewport: {width: 1278, height: 900}});
         const errors = [];
@@ -58,6 +58,30 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         assert.equal(await page.locator('select[name=project]').inputValue(),'all');
         assert.equal(await page.locator('.task-title[data-task-preview="'+taskId+'"]').count(),1);
         assert.equal(await page.locator('.task-title[data-task-preview="'+looseId+'"]').count(),1);
+        // A bulk status selection is scoped to the selected tasks, not to all accessible projects.
+        const taskCheckbox = id => page.locator('[data-bulk-task][value="'+id+'"]');
+        const statusMenu = page.locator('[data-bulk-status]');
+        const groupScopes = () => statusMenu.locator('optgroup').evaluateAll(groups => groups.map(group => group.dataset.projectId));
+        await taskCheckbox(taskId).check();
+        await page.locator('[data-bulk-form] input[value="update_status"]').check();
+        assert.deepEqual(await groupScopes(), [projectId]);
+        await taskCheckbox(looseId).check();
+        assert.deepEqual(new Set(await groupScopes()), new Set([projectId, 'none']));
+        await statusMenu.selectOption(String(secondStatus));
+        assert.match(await page.locator('[data-bulk-status-count]').textContent(), /1/);
+        const looseBefore = (await (await page.request.get('/api/tasks/'+looseId)).json()).status_id;
+        await Promise.all([page.waitForURL(/\/tasks\?/), page.locator('[data-bulk-submit]').click()]);
+        assert.equal((await (await page.request.get('/api/tasks/'+taskId)).json()).status_id, secondStatus);
+        assert.equal((await (await page.request.get('/api/tasks/'+looseId)).json()).status_id, looseBefore);
+        assert.equal(await taskCheckbox(looseId).isChecked(), true);
+        assert.equal(await taskCheckbox(taskId).isChecked(), false);
+        assert.deepEqual(await groupScopes(), ['none']);
+        await page.request.post('/tasks/'+taskId+'/status', {form:{_csrf:csrf,status_id:originalStatus}});
+        await page.goto('/tasks?project='+projectId);
+        await taskCheckbox(taskId).check();
+        await page.locator('[data-bulk-form] input[value="update_status"]').check();
+        assert.deepEqual(await groupScopes(), [projectId]);
+        await page.goto('/tasks');
         await showTask('.task-title[data-task-preview="'+taskId+'"]');
         await page.locator('.task-title[data-task-preview="'+taskId+'"]').click();
         const checklist = page.locator('[data-task-preview-checklist]');

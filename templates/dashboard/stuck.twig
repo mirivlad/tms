@@ -16,7 +16,7 @@
                         <span class="status-dot" style="--status-color: {{ status_map[task.statusId].color|default('var(--status-neutral)') }}"></span>
                         <span class="task-row-main">
                             <strong>{{ task.title }}</strong>
-                            <span class="muted">{{ status_map[task.statusId].name|default(t('task.no_status')) }}</span>
+                            <span class="muted">{{ status_label(status_map[task.statusId]|default(null), t('task.no_status')) }}</span>
                         </span>
                         <span class="task-deadline">{{ t('dashboard.updated') }} {{ format_database_datetime(task.updatedAt, 'Y-m-d') }}</span>
                     </a>

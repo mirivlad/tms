@@ -79,7 +79,7 @@
             {{ t('task_form.status') }}
             <select name="status_id" required data-status-select>
                 {% for status in statuses %}
-                    <option value="{{ status.id }}" {{ form.status_id == status.id ? 'selected' : '' }}>{{ status.name }}</option>
+                    <option value="{{ status.id }}" {{ form.status_id == status.id ? 'selected' : '' }}>{{ status_label(status) }}</option>
                 {% endfor %}
             </select>
         </label>
@@ -273,7 +273,7 @@
                         <option value="{{ status.id }}"
                             {{ (recurrence and recurrence.spawnStatusId == status.id)
                                or (not recurrence and status.isDefault) ? 'selected' : '' }}>
-                            {{ status.name }}
+                            {{ status_label(status) }}
                         </option>
                     {% endfor %}
                 </select>

@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Tms\Application\DomainEventPublisher;
 use Tms\Domain\Attachment\AttachmentRepository;
+use Tms\Domain\Status\StatusRepository;
 use Tms\Domain\Task\TaskRecord;
 use Tms\Domain\Task\TaskRepository;
 use Tms\I18n\Translator;
@@ -32,6 +33,7 @@ final class TaskBulkController
         private readonly AttachmentRepository $attachments,
         private readonly AttachmentStorage $storage,
         private readonly Translator $translator,
+        private readonly StatusRepository $statuses,
     ) {
     }
 
@@ -49,6 +51,19 @@ final class TaskBulkController
             }
 
             $action = is_string($body['action'] ?? null) ? (string) $body['action'] : '';
+            $remaining = [];
+            if ($action === 'update_status') {
+                $statusId = $this->positiveInt($body['status_id'] ?? null);
+                $status = $statusId === null ? null : $this->statuses->findAccessibleForUser($userId, $statusId);
+                if ($status === null) {
+                    throw new DomainException($this->translator->trans('validation.selected_status_unavailable'));
+                }
+                $remaining = $this->ids(array_values(array_filter($tasks, static fn (TaskRecord $task): bool => $task->projectId !== $status->projectId)));
+                $tasks = array_values(array_filter($tasks, static fn (TaskRecord $task): bool => $task->projectId === $status->projectId));
+                if ($tasks === []) {
+                    throw new DomainException($this->translator->trans('validation.selected_status_unavailable'));
+                }
+            }
             $changed = match ($action) {
                 'delete' => $this->deleteTasks($userId, $tasks),
                 'update_status' => $this->updateStatus($userId, $tasks, $body),
@@ -68,13 +83,15 @@ final class TaskBulkController
 
             $_SESSION['bulk_notice'] = [
                 'kind' => 'success',
+                'remaining' => $remaining,
                 'message' => $this->translator->transPlural('bulk.updated', $changed),
             ];
         } catch (DomainException $error) {
             $_SESSION['bulk_notice'] = ['kind' => 'error', 'message' => $error->getMessage()];
         }
 
-        return $response->withHeader('Location', '/tasks')->withStatus(302);
+        $query = http_build_query($request->getQueryParams(), '', '&', PHP_QUERY_RFC3986);
+        return $response->withHeader('Location', '/tasks' . ($query === '' ? '' : '?' . $query))->withStatus(302);
     }
 
     /** @return list<int> */

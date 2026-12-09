@@ -6,6 +6,7 @@ namespace Tms\Tests\I18n;
 
 use PHPUnit\Framework\TestCase;
 use Tms\I18n\Translator;
+use Tms\Domain\Status\StatusRecord;
 
 final class TranslatorTest extends TestCase
 {
@@ -43,6 +44,23 @@ final class TranslatorTest extends TestCase
             self::assertIsString($value);
             self::assertNotSame('', trim($value), 'Empty Russian translation: ' . $key);
         }
+    }
+
+    public function testStandardStatusLabelsFollowLocaleWithoutChangingCustomNames(): void
+    {
+        $translator = new Translator($this->catalogDirectory, 'ru');
+        $inbox = new StatusRecord(12, null, 1, 1, 'Inbox', '', '#64748b', 1, true, false, true);
+        $custom = new StatusRecord(15, null, 1, null, 'Inbox', '', '#e01b24', 2, false, false, true);
+        $done = new StatusRecord(14, null, 1, 3, 'Готово', '', '#22c55e', 3, false, true, true);
+        self::assertSame('Входящие', $translator->statusLabel($inbox));
+        self::assertSame('Inbox', $translator->statusLabel($custom));
+        $independent = new StatusRecord(16, null, 1, null, 'Done', '', '#22c55e', 4, false, true, true);
+        self::assertSame('Done', $translator->statusLabel($independent));
+        self::assertSame('Готово', $translator->statusLabel($done));
+        self::assertSame('Inbox', $inbox->name);
+        $translator->setLocale('en');
+        self::assertSame('Done', $translator->statusLabel($done));
+        self::assertSame('Inbox', $translator->statusLabel($inbox));
     }
 
     public function testSessionLocaleOverridesApplicationDefault(): void
