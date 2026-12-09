@@ -259,6 +259,8 @@ return [
     'bulk.change_type' => 'Изменить тип',
     'bulk.change_priority' => 'Изменить приоритет',
     'bulk.change_deadline' => 'Установить дедлайн',
+    'bulk.choose_status' => 'Выберите статус',
+    'bulk.status_scope_count' => 'Задач для этого статуса: {count}',
     'bulk.new_status' => 'Новый статус',
     'bulk.new_type' => 'Новый тип',
     'bulk.new_priority' => 'Новый приоритет',

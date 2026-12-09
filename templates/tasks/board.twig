@@ -31,7 +31,7 @@
             <header class="board-column-header">
                 <div>
                     <span class="status-dot" style="--status-color: {{ status.color }}"></span>
-                    <div class="board-column-name"><strong>{{ status.name }}</strong>
+                    <div class="board-column-name"><strong>{{ status_label(status) }}</strong>
                     {% if project_filter == 'all' and column.targets|length == 1 %}<small class="muted">{{ project_map[status.projectId].name|default(t('projects.no_project')) }}</small>{% endif %}</div>
                 </div>
                 <span class="count-badge" data-count>{{ tasks_by_status[status.id]|length }}</span>
@@ -69,7 +69,7 @@
                                 <input type="hidden" name="board_project" value="{{ project_filter }}">
                                 <select name="status_id" aria-label="{{ t('board.move_to') }}" onchange="this.form.submit()">
                                     {% for target in statuses_by_scope[task.projectId ?? 0] %}
-                                        <option value="{{ target.id }}" {{ target.id == task.statusId ? 'selected' : '' }}>{{ target.name }}</option>
+                                        <option value="{{ target.id }}" {{ target.id == task.statusId ? 'selected' : '' }}>{{ status_label(target) }}</option>
                                     {% endfor %}
                                 </select>
                             </form>

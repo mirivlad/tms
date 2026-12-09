@@ -150,7 +150,7 @@ final class TaskController
         $assigneeMap = $this->assigneeMapForProjects($userId, array_values($projectMap));
         $statusNames = [];
         foreach ($statusMap as $id => $status) {
-            $statusNames[$id] = $status->name;
+            $statusNames[$id] = $this->translator->statusLabel($status);
         }
         $typeNames = [];
         foreach ($typeMap as $id => $type) {
@@ -186,6 +186,19 @@ final class TaskController
         $page = min($this->page($query), $totalPages);
         $tasks = array_slice($tasks, ($page - 1) * $perPage, $perPage);
         $visibleTaskIds = array_map(static fn (TaskRecord $task): int => $task->id, $tasks);
+        $bulkScopes = array_fill_keys(array_map(static fn (TaskRecord $task): int|string => $task->projectId ?? 'none', $tasks), true);
+        $bulkStatusGroups = [];
+        foreach ($statusMap as $status) {
+            $scope = $status->projectId ?? 'none';
+            if (!isset($bulkScopes[$scope])) {
+                continue;
+            }
+            $bulkStatusGroups[$scope] ??= [
+                'name' => $projectMap[$scope]->name ?? $this->translator->trans('projects.no_project'),
+                'statuses' => [],
+            ];
+            $bulkStatusGroups[$scope]['statuses'][] = $status;
+        }
         $discussionStats = $this->discussionReads->statsForTasks($userId, $visibleTaskIds);
         $checklistProgress = $this->checklists->progressForTasks($userId, $visibleTaskIds);
 
@@ -253,6 +266,9 @@ final class TaskController
             'pagination' => $this->pagination($viewParams, $page, $totalPages),
             'per_page_links' => $this->perPageLinks($viewParams, $perPage),
             'bulk_notice' => $bulkNotice,
+            'bulk_remaining' => $bulkNotice['remaining'] ?? [],
+            'bulk_status_groups' => $bulkStatusGroups,
+            'bulk_return_query' => http_build_query($viewParams + ['page' => $page, 'view' => $activeSavedView?->id], '', '&', PHP_QUERY_RFC3986),
             'saved_views' => $this->savedViews->listForUser($userId),
             'active_saved_view_id' => $activeSavedView?->id,
             'saved_view_query' => http_build_query($viewParams, '', '&', PHP_QUERY_RFC3986),
@@ -321,12 +337,12 @@ final class TaskController
             'title' => $task->title,
             'description' => trim(strip_tags($task->description)),
             'description_html' => $this->descriptionSanitizer->sanitize($task->description),
-            'status' => $status?->name,
+            'status' => $status === null ? null : $this->translator->statusLabel($status),
             'status_id' => $task->statusId,
             'status_options' => array_map(
-                static fn (StatusRecord $option): array => [
+                fn (StatusRecord $option): array => [
                     'id' => $option->id,
-                    'name' => $option->name,
+                    'name' => $this->translator->statusLabel($option),
                     'color' => $option->color,
                 ],
                 $this->statusesForScope($userId, $task->projectId),
@@ -475,9 +491,9 @@ final class TaskController
             : $this->statusesForScope($userId, $projectId);
         return $this->json($response, [
             'statuses' => array_map(
-                static fn (StatusRecord $status): array => [
+                fn (StatusRecord $status): array => [
                     'id' => $status->id,
-                    'name' => $status->name,
+                    'name' => $this->translator->statusLabel($status),
                     'color' => $status->color,
                     'default' => $status->isDefault,
                 ],
@@ -1413,7 +1429,7 @@ final class TaskController
             $add('q', $this->translator->trans('tasks.search'), $filters['q']);
         }
         if ($filters['status_id'] !== null) {
-            $name = $statusMap[$filters['status_id']]->name ?? (string) $filters['status_id'];
+            $name = $this->translator->statusLabel($statusMap[$filters['status_id']] ?? null, (string) $filters['status_id']);
             $add('status_id', $this->translator->trans('tasks.status'), ($filters['status_invert'] ? '≠ ' : '') . $name);
         }
         if ($filters['type_id'] !== null) {

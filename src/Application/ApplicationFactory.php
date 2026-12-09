@@ -168,6 +168,7 @@ final class ApplicationFactory
         $dateTimeFormatter = new DateTimeFormatter($appTimezone);
         $twig->getEnvironment()->addFunction(new TwigFunction('t', [$translator, 'trans']));
         $twig->getEnvironment()->addFunction(new TwigFunction('tp', [$translator, 'transPlural']));
+        $twig->getEnvironment()->addFunction(new TwigFunction('status_label', [$translator, 'statusLabel']));
         $twig->getEnvironment()->addFunction(new TwigFunction('sanitize_task_html', [$descriptionSanitizer, 'sanitize']));
         $twig->getEnvironment()->addFunction(new TwigFunction('custom_field_display', [$customValueCodec, 'display']));
         $twig->getEnvironment()->addFunction(new TwigFunction('format_database_datetime', [$dateTimeFormatter, 'database']));
@@ -351,7 +352,7 @@ final class ApplicationFactory
         $dashboardController = new DashboardController($twig, $sessions, $tasks, $statuses, $projects, $teams, $dashboardTips, $translator, new \Tms\Domain\Dashboard\DashboardLayoutRepository($db));
         $taskController = new TaskController($twig, $sessions, $tasks, $eventPublisher, $checklists, $savedViews, $recurrences, $attachments, $statuses, $taskTypes, $customers, $projects, $projectStatuses, $projectCustomFields, $teams, $discussionReads, $customFields, $customValues, $customValueCodec, $taskListSorter, $translator, $descriptionSanitizer);
         $taskDeleteController = new TaskDeleteController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage);
-        $taskBulkController = new TaskBulkController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage, $translator);
+        $taskBulkController = new TaskBulkController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage, $translator, $statuses);
         $attachmentController = new AttachmentController($sessions, $tasks, $attachments, $attachmentPolicy, $attachmentStorage, $translator);
         $quickTaskController = new QuickTaskController($sessions, $tasks, $eventPublisher, $statuses, $projects, $projectStatuses, $descriptionSanitizer, $translator);
         $customerSearchController = new CustomerSearchController($sessions, $customers);

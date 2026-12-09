@@ -93,7 +93,7 @@
                     <select name="status_id" data-status-filter-select data-status-placeholder="{{ t('tasks.all_statuses') }}">
                         <option value="">{{ t('tasks.all_statuses') }}</option>
                         {% for status in filter_statuses %}
-                            <option value="{{ status.id }}" {{ filters.status_id == status.id ? 'selected' : '' }}>{{ status.name }}</option>
+                            <option value="{{ status.id }}" {{ filters.status_id == status.id ? 'selected' : '' }}>{{ status_label(status) }}</option>
                         {% endfor %}
                     </select>
                 </label>
@@ -239,7 +239,7 @@
     </div>
 
     {% if tasks is not empty %}
-        <form id="bulk-action-form" class="bulk-actions" method="post" hidden action="/tasks/bulk" data-bulk-form data-delete-confirm="{{ t('bulk.delete_confirm') }}">
+        <form id="bulk-action-form" class="bulk-actions" method="post" hidden action="/tasks/bulk?{{ bulk_return_query }}" data-bulk-form data-delete-confirm="{{ t('bulk.delete_confirm') }}">
             <input type="hidden" name="_csrf" value="{{ csrf_token }}">
             <div class="bulk-actions-heading">
                 <strong>{{ t('bulk.title') }}</strong>
@@ -255,9 +255,15 @@
             <div class="bulk-action-fields">
                 <label data-bulk-field="update_status" hidden>
                     {{ t('bulk.new_status') }}
-                    <select name="status_id">
-                        {% for id, status in status_map %}<option value="{{ id }}">{{ status.name }}</option>{% endfor %}
+                    <select name="status_id" data-bulk-status>
+                        <option value="">{{ t('bulk.choose_status') }}</option>
+                        {% for scope, group in bulk_status_groups %}
+                            <optgroup label="{{ group.name }}" data-project-id="{{ scope }}">
+                                {% for status in group.statuses %}<option value="{{ status.id }}">{{ status_label(status) }}</option>{% endfor %}
+                            </optgroup>
+                        {% endfor %}
                     </select>
+                    <small class="muted" data-bulk-status-count data-label="{{ t('bulk.status_scope_count') }}"></small>
                 </label>
                 <label data-bulk-field="update_type" hidden>
                     {{ t('bulk.new_type') }}
@@ -322,7 +328,7 @@
                 {% for task in tasks %}
                     <tr>
                         <td class="bulk-select-cell task-select-cell">
-                            <input type="checkbox" name="task_ids[]" value="{{ task.id }}" form="bulk-action-form" data-bulk-task aria-label="{{ t('bulk.select_task', {'title': task.title}) }}">
+                            <input type="checkbox" name="task_ids[]" value="{{ task.id }}" form="bulk-action-form" data-bulk-task data-project-id="{{ task.projectId ?? 'none' }}" {{ task.id in bulk_remaining ? 'checked' : '' }} aria-label="{{ t('bulk.select_task', {'title': task.title}) }}">
                         </td>
                         <td class="task-title-cell" data-label="{{ t('tasks.table.task') }}">
                             <a class="task-title" href="/tasks/{{ task.id }}/edit" data-task-preview="{{ task.id }}">{{ task.title }}</a>
@@ -340,7 +346,7 @@
                         <td data-label="{{ t('tasks.table.status') }}">
                             <span class="status-pill" style="--status-color: {{ status_map[task.statusId].color|default('var(--status-neutral)') }}">
                                 <span class="status-dot"></span>
-                                {{ status_map[task.statusId].name|default('—') }}
+                                {{ status_label(status_map[task.statusId]|default(null), '—') }}
                             </span>
                         </td>
                         <td data-label="{{ t('tasks.table.type') }}">{{ type_map[task.typeId].name|default('—') }}</td>

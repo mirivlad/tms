@@ -88,7 +88,7 @@
             </label>
             <div class="calendar-filter-group">
                 <label>{{ t('tasks.status') }}
-                    <select name="status_id[]" multiple size="4" data-status-filter-select>{% for status in statuses %}<option value="{{ status.id }}" {{ status.id in filters.status_id ? 'selected' : '' }}>{{ status.name }}</option>{% endfor %}</select>
+                    <select name="status_id[]" multiple size="4" data-status-filter-select>{% for status in statuses %}<option value="{{ status.id }}" {{ status.id in filters.status_id ? 'selected' : '' }}>{{ status_label(status) }}</option>{% endfor %}</select>
                 </label>
                 <label class="checkbox-inline calendar-invert"><input type="checkbox" name="status_invert" value="1" {{ filters.status_invert ? 'checked' : '' }}> {{ t('calendar.exclude_selected') }}</label>
             </div>

@@ -259,6 +259,8 @@ return [
     'bulk.change_type' => 'Change type',
     'bulk.change_priority' => 'Change priority',
     'bulk.change_deadline' => 'Set deadline',
+    'bulk.choose_status' => 'Choose a status',
+    'bulk.status_scope_count' => 'Tasks affected by this status: {count}',
     'bulk.new_status' => 'New status',
     'bulk.new_type' => 'New type',
     'bulk.new_priority' => 'New priority',

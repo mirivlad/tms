@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tms\I18n;
 
 use RuntimeException;
+use Tms\Domain\Status\StatusRecord;
 
 final class Translator
 {
@@ -27,6 +28,38 @@ final class Translator
         if (!in_array($defaultLocale, $supportedLocales, true)) {
             throw new RuntimeException('APP_LOCALE must be one of: ' . implode(', ', $supportedLocales));
         }
+    }
+
+    /**
+     * Legacy defaults have no dedicated template key. Only translate untouched
+     * template fingerprints; never infer a label from a role or name alone.
+     * Stored names and editable metadata remain unchanged.
+     */
+    public function statusLabel(?StatusRecord $status, string $fallback = ''): string
+    {
+        if ($status === null) {
+            return $fallback;
+        }
+        if ($status->description !== '') {
+            return $status->name;
+        }
+        $templates = [
+            ['defaults.status.inbox', '#64748b', true, false],
+            ['defaults.status.in_progress', '#3b82f6', false, false],
+            ['defaults.status.done', '#22c55e', false, true],
+        ];
+        foreach ($templates as [$key, $color, $default, $completion]) {
+            if (strtolower($status->color) !== $color || $status->isDefault !== $default
+                || $status->isCompletion !== $completion) {
+                continue;
+            }
+            foreach ($this->supportedLocales as $locale) {
+                if (($this->catalog($locale)[$key] ?? null) === $status->name) {
+                    return $this->trans($key);
+                }
+            }
+        }
+        return $status->name;
     }
 
     public function locale(): string

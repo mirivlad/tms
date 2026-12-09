@@ -65,7 +65,7 @@
             <article class="metadata-item">
                 <div class="metadata-item-heading">
                     <span class="status-dot" style="--status-color: {{ status.color }}"></span>
-                    <strong>{{ status.name }}</strong>
+                    <strong>{{ status_label(status) }}</strong>
                     <div class="metadata-badges">
                         {% if status.isDefault %}<span class="metadata-badge">{{ t('metadata.badge.default') }}</span>{% endif %}
                         {% if status.isCompletion %}<span class="metadata-badge">{{ t('metadata.badge.completion') }}</span>{% endif %}
