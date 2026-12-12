@@ -142,3 +142,7 @@ Application rollback is done by restoring the previous image tag. Database migra
 ## Native installation
 
 Native development is supported, but Docker/Apache is the reference runtime. Run `php bin/recurring.php` and `php bin/notify.php` on the same short schedule (for example once per minute) using cron or a systemd timer. Run `php bin/webhooks.php` on a short schedule when outbound webhooks are configured. Run `php bin/telegram-poll.php` as a supervised long-lived process when Long polling is selected. Run only one Telegram polling worker and one webhook worker per database; recurrence generation itself is transactionally locked and safe across scheduler retries.
+
+### Patch release 0.6.8
+
+The application image includes the project favicon and updated Guzzle/PSR-7 security dependencies. Use `ghcr.io/mirivlad/tms:v0.6.8` when pinning the stable image; update all TMS application and worker services together.

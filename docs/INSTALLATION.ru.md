@@ -142,3 +142,7 @@ docker compose -f compose.portainer.yaml up -d
 ## Нативная установка
 
 Она пригодна прежде всего для разработки; эталонный runtime — Docker/Apache. При нативной установке запускайте `php bin/recurring.php` и `php bin/notify.php` с одинаковым коротким интервалом (например, раз в минуту) через cron/systemd timer. При настроенных исходящих вебхуках также запускайте `php bin/webhooks.php` по короткому расписанию. При Long polling запускайте `php bin/telegram-poll.php` как постоянно работающий supervised process. На одну БД должны работать только один polling worker Telegram и один webhook-worker; recurrence защищена транзакционной блокировкой и переносит повторный запуск scheduler безопасно.
+
+### Исправляющий релиз 0.6.8
+
+Образ содержит иконку проекта и обновления безопасности зависимостей Guzzle/PSR-7. При закреплении версии используйте `ghcr.io/mirivlad/tms:v0.6.8`; обновляйте одновременно приложение и все фоновые сервисы TMS.
