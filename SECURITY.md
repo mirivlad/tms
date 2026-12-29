@@ -10,6 +10,10 @@ Please do not open a public issue for a vulnerability that could expose user dat
 
 Include enough information to reproduce and understand the impact, but never include real production credentials or personal data.
 
+## Container image baseline
+
+The application image must use a supported PHP 8.3 Apache base updated to the current security patch, never a vulnerable runtime such as the PHP2Shell-affected build. CI builds the final image with `--pull` and scans it with Trivy for HIGH/CRITICAL vulnerabilities, secrets and Dockerfile misconfigurations. Findings with an available Debian or upstream fix fail the build. Unfixed upstream findings may be accepted only through `.trivyignore` entries with a documented reason and expiry date; exceptions must be re-audited before expiry.
+
 ## Security invariants
 
 The following rules are release blockers, not optional hardening:

@@ -1,0 +1,190 @@
+# Justified exceptions for the final TMS image Trivy scan (CI: image-scan job).
+# Entries cover CRITICAL/HIGH findings that Debian 13 (trixie) does not provide
+# fixed packages for at the audit date 2026-12-30. Each entry expires on
+# 2027-03-31, after which CI fails until the exception is re-audited.
+# Re-check the Debian security tracker and refresh the image before extending.
+
+# linux-libc-dev: Kernel UAPI headers only: no kernel code is present or executed in this container; Debian trixie has no fixed package yet.
+CVE-2013-7445 exp:2027-03-31
+CVE-2019-19449 exp:2027-03-31
+CVE-2019-19814 exp:2027-03-31
+CVE-2021-3847 exp:2027-03-31
+CVE-2021-3864 exp:2027-03-31
+CVE-2024-21803 exp:2027-03-31
+CVE-2024-58015 exp:2027-03-31
+CVE-2026-0004 exp:2027-03-31
+CVE-2026-139082 exp:2027-03-31
+CVE-2026-139120 exp:2027-03-31
+CVE-2026-139706 exp:2027-03-31
+CVE-2026-139738 exp:2027-03-31
+CVE-2026-139795 exp:2027-03-31
+CVE-2026-142930 exp:2027-03-31
+CVE-2026-143060 exp:2027-03-31
+CVE-2026-143400 exp:2027-03-31
+CVE-2026-145989 exp:2027-03-31
+CVE-2026-146023 exp:2027-03-31
+CVE-2026-146025 exp:2027-03-31
+CVE-2026-146101 exp:2027-03-31
+CVE-2026-146115 exp:2027-03-31
+CVE-2026-146151 exp:2027-03-31
+CVE-2026-146163 exp:2027-03-31
+CVE-2026-146167 exp:2027-03-31
+CVE-2026-146212 exp:2027-03-31
+CVE-2026-146214 exp:2027-03-31
+CVE-2026-146253 exp:2027-03-31
+CVE-2026-146267 exp:2027-03-31
+CVE-2026-146271 exp:2027-03-31
+CVE-2026-146272 exp:2027-03-31
+CVE-2026-146275 exp:2027-03-31
+CVE-2026-146288 exp:2027-03-31
+CVE-2026-146289 exp:2027-03-31
+CVE-2026-146294 exp:2027-03-31
+CVE-2026-146295 exp:2027-03-31
+CVE-2026-146303 exp:2027-03-31
+CVE-2026-146325 exp:2027-03-31
+CVE-2026-146326 exp:2027-03-31
+CVE-2026-146330 exp:2027-03-31
+CVE-2026-146331 exp:2027-03-31
+CVE-2026-146336 exp:2027-03-31
+CVE-2026-146339 exp:2027-03-31
+CVE-2026-146340 exp:2027-03-31
+CVE-2026-146341 exp:2027-03-31
+CVE-2026-146342 exp:2027-03-31
+CVE-2026-146343 exp:2027-03-31
+CVE-2026-146366 exp:2027-03-31
+CVE-2026-146370 exp:2027-03-31
+CVE-2026-146371 exp:2027-03-31
+CVE-2026-146372 exp:2027-03-31
+CVE-2026-146373 exp:2027-03-31
+CVE-2026-146376 exp:2027-03-31
+CVE-2026-146388 exp:2027-03-31
+CVE-2026-146390 exp:2027-03-31
+CVE-2026-146394 exp:2027-03-31
+CVE-2026-156717 exp:2027-03-31
+CVE-2026-156739 exp:2027-03-31
+CVE-2026-156755 exp:2027-03-31
+CVE-2026-157363 exp:2027-03-31
+CVE-2026-157367 exp:2027-03-31
+CVE-2026-157382 exp:2027-03-31
+CVE-2026-157400 exp:2027-03-31
+CVE-2026-157425 exp:2027-03-31
+CVE-2026-157440 exp:2027-03-31
+CVE-2026-157441 exp:2027-03-31
+CVE-2026-157451 exp:2027-03-31
+CVE-2026-157452 exp:2027-03-31
+CVE-2026-157453 exp:2027-03-31
+CVE-2026-157454 exp:2027-03-31
+CVE-2026-157455 exp:2027-03-31
+CVE-2026-157469 exp:2027-03-31
+CVE-2026-157480 exp:2027-03-31
+CVE-2026-157481 exp:2027-03-31
+CVE-2026-157490 exp:2027-03-31
+CVE-2026-157494 exp:2027-03-31
+CVE-2026-157495 exp:2027-03-31
+CVE-2026-157503 exp:2027-03-31
+CVE-2026-157508 exp:2027-03-31
+CVE-2026-157513 exp:2027-03-31
+CVE-2026-157527 exp:2027-03-31
+CVE-2026-157529 exp:2027-03-31
+CVE-2026-157530 exp:2027-03-31
+CVE-2026-157541 exp:2027-03-31
+CVE-2026-157545 exp:2027-03-31
+CVE-2026-157551 exp:2027-03-31
+CVE-2026-157552 exp:2027-03-31
+CVE-2026-157561 exp:2027-03-31
+CVE-2026-157562 exp:2027-03-31
+CVE-2026-157566 exp:2027-03-31
+CVE-2026-157574 exp:2027-03-31
+CVE-2026-157576 exp:2027-03-31
+CVE-2026-157585 exp:2027-03-31
+CVE-2026-157594 exp:2027-03-31
+CVE-2026-157596 exp:2027-03-31
+CVE-2026-157597 exp:2027-03-31
+CVE-2026-157598 exp:2027-03-31
+CVE-2026-157599 exp:2027-03-31
+CVE-2026-157600 exp:2027-03-31
+CVE-2026-157603 exp:2027-03-31
+CVE-2026-157606 exp:2027-03-31
+CVE-2026-157612 exp:2027-03-31
+CVE-2026-157637 exp:2027-03-31
+CVE-2026-157638 exp:2027-03-31
+CVE-2026-157639 exp:2027-03-31
+CVE-2026-157642 exp:2027-03-31
+CVE-2026-157643 exp:2027-03-31
+CVE-2026-157651 exp:2027-03-31
+CVE-2026-157659 exp:2027-03-31
+CVE-2026-157664 exp:2027-03-31
+CVE-2026-157671 exp:2027-03-31
+CVE-2026-157678 exp:2027-03-31
+CVE-2026-157680 exp:2027-03-31
+CVE-2026-157692 exp:2027-03-31
+CVE-2026-157697 exp:2027-03-31
+CVE-2026-23102 exp:2027-03-31
+CVE-2026-31568 exp:2027-03-31
+CVE-2026-46279 exp:2027-03-31
+CVE-2026-72042 exp:2027-03-31
+CVE-2026-89675 exp:2027-03-31
+CVE-2026-90315 exp:2027-03-31
+CVE-2026-98118 exp:2027-03-31
+
+# libncursesw6, libtinfo6, ncurses-base, ncurses-bin: No fixed Debian trixie package yet; terminal ncurses input is not processed by the TMS service.
+CVE-2025-69720 exp:2027-03-31
+
+# libexpat1: No fixed Debian trixie package yet; no TMS code path parses untrusted XML through expat in this image.
+CVE-2026-113351 exp:2027-03-31
+CVE-2026-115506 exp:2027-03-31
+CVE-2026-117610 exp:2027-03-31
+CVE-2026-118370 exp:2027-03-31
+CVE-2026-137992 exp:2027-03-31
+
+# libsqlite3-0: No fixed Debian trixie package yet; TMS uses MariaDB via pdo_mysql and exposes no SQLite/FTS5/recover code path.
+CVE-2026-119373 exp:2027-03-31
+CVE-2026-119374 exp:2027-03-31
+CVE-2026-119379 exp:2027-03-31
+CVE-2026-119586 exp:2027-03-31
+CVE-2026-154739 exp:2027-03-31
+CVE-2026-154740 exp:2027-03-31
+
+# curl, libcurl4t64: No fixed Debian trixie package yet; TMS uses bounded HTTP(S) via Guzzle and never SSH/SFTP.
+CVE-2026-12064 exp:2027-03-31
+CVE-2026-8458 exp:2027-03-31
+
+# libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0: No fixed Debian trixie package yet; Kerberos/GSSAPI is not configured or reachable in TMS.
+CVE-2026-137717 exp:2027-03-31
+CVE-2026-144713 exp:2027-03-31
+CVE-2026-144715 exp:2027-03-31
+
+# libc-bin, libc-dev-bin, libc6, libc6-dev: No fixed Debian trixie package yet (Debian no-DSA minor issue); glibc is a mandatory base runtime library.
+CVE-2026-146838 exp:2027-03-31
+
+# libsystemd0, libudev1: No fixed Debian trixie package yet; systemd-homed/udev is not used in this container.
+CVE-2026-16742 exp:2027-03-31
+
+# libacl1: No fixed Debian trixie package yet; ACL library symlink traversal requires local privileged invocation.
+CVE-2026-54369 exp:2027-03-31
+
+# libxml2: No fixed Debian trixie package yet (Debian tracker: vulnerable/no-DSA); XML parsing stays inside sanitized PHP DOM boundaries.
+CVE-2026-6653 exp:2027-03-31
+CVE-2026-74860 exp:2027-03-31
+CVE-2026-86138 exp:2027-03-31
+CVE-2026-86140 exp:2027-03-31
+CVE-2026-86142 exp:2027-03-31
+CVE-2026-86143 exp:2027-03-31
+CVE-2026-86144 exp:2027-03-31
+
+# bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux: No fixed Debian trixie package yet; util-linux mount/nsenter/login helpers and libraries are not invoked by the TMS runtime.
+CVE-2026-76642 exp:2027-03-31
+CVE-2026-78408 exp:2027-03-31
+CVE-2026-78409 exp:2027-03-31
+CVE-2026-78410 exp:2027-03-31
+
+# dpkg, dpkg-dev, libdpkg-perl: No fixed Debian trixie package yet; package manager/quilt tooling is not invoked at runtime.
+CVE-2026-91094 exp:2027-03-31
+
+# libperl5.40, perl, perl-base, perl-modules-5.40: No fixed Debian trixie package yet (fix_deferred); TMS does not process untrusted tar archives through Perl.
+CVE-2026-9538 exp:2027-03-31
+
+# AVD-DS-0002: Apache master must start as root to bind port 80 and drops workers to www-data; official php:apache runtime contract.
+AVD-DS-0002 exp:2027-03-31
+# AVD-DS-0026: shared image serves Apache and CLI workers; healthcheck is defined per service in Compose and CLI workers do not listen on HTTP.
+AVD-DS-0026 exp:2027-03-31

@@ -143,6 +143,10 @@ Application rollback is done by restoring the previous image tag. Database migra
 
 Native development is supported, but Docker/Apache is the reference runtime. Run `php bin/recurring.php` and `php bin/notify.php` on the same short schedule (for example once per minute) using cron or a systemd timer. Run `php bin/webhooks.php` on a short schedule when outbound webhooks are configured. Run `php bin/telegram-poll.php` as a supervised long-lived process when Long polling is selected. Run only one Telegram polling worker and one webhook worker per database; recurrence generation itself is transactionally locked and safe across scheduler retries.
 
+### Container image security
+
+TMS application images use the latest supported PHP 8.3 Apache image on Debian 13 (trixie) and the locked production Composer dependencies checked by `composer audit --locked --no-dev`. CI builds the final image with `--pull` and scans it with Trivy for HIGH/CRITICAL vulnerabilities, secrets and Dockerfile misconfigurations. Fixable findings fail the build. Unfixed upstream findings are accepted only in `.trivyignore` with a documented reason and an expiry date, after which CI fails until the exception is re-audited. The current review date is 2027-03-31.
+
 ### Patch release 0.8.1
 
 This patch release fixes the task card layout at `/tasks/{id}`: the discussion now occupies a full-width block below the description/checklist/attachments and task-details columns, while mobile keeps a single column without horizontal scrolling. It also includes refreshed locked `league/html-to-markdown` and `phpmailer/phpmailer` security patch versions. No database migration is required. Use `ghcr.io/mirivlad/tms:v0.8.1` when pinning the stable image; update all TMS application and worker services together.
