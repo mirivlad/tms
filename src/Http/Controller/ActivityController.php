@@ -62,7 +62,7 @@ final class ActivityController
             'project' => $project,
             'project_team' => $team,
             'can_manage' => $this->projects->canManageForUser($userId, $projectId),
-            'discussion_enabled' => $project->ownerTeamId !== null && $team !== null,
+            'discussion_enabled' => $project->isPersonal() || $team !== null,
             'project_section' => 'activity',
             'events' => $this->activity->listForProject($userId, $projectId),
         ]);

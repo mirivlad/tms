@@ -63,11 +63,87 @@ printf '%s' "$response" | grep -q '"success":true'
 task_id=$(db "SELECT id FROM tasks WHERE project_id=$project_id AND title='Discussion task' LIMIT 1")
 test -n "$task_id"
 
-# Personal projects do not expose discussions.
-code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$project_csrf"   --data-urlencode 'owner_scope=personal'   --data-urlencode 'name=CI Personal No Discussion'   --data-urlencode 'lifecycle_status=active'   "$BASE_URL/projects")
+# Personal projects, their tasks and standalone personal tasks expose owner-only discussions.
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$project_csrf"   --data-urlencode 'owner_scope=personal'   --data-urlencode 'name=CI Personal Discussion'   --data-urlencode 'description=Original personal description'   --data-urlencode 'lifecycle_status=active'   "$BASE_URL/projects")
 test "$code" = "302"
-personal_id=$(db "SELECT id FROM projects WHERE owner_user_id=$admin_id AND name='CI Personal No Discussion' LIMIT 1")
-test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$personal_id/discussion")" = "404"
+personal_id=$(db "SELECT id FROM projects WHERE owner_user_id=$admin_id AND name='CI Personal Discussion' LIMIT 1")
+test -n "$personal_id"
+curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$personal_id/discussion" > /tmp/discussion-personal-project.html
+personal_csrf=$(csrf_from /tmp/discussion-personal-project.html)
+test -n "$personal_csrf"
+grep -q 'id="discussion"' /tmp/discussion-personal-project.html
+grep -q 'class="discussion-workspace project-discussion-workspace"' /tmp/discussion-personal-project.html
+grep -q 'class="discussion-composer discussion-editor"' /tmp/discussion-personal-project.html
+grep -q 'src="/assets/discussions.js"' /tmp/discussion-personal-project.html
+grep -q 'data-discussion-command="bold"' /tmp/discussion-personal-project.html
+grep -q "href=\"/projects/$personal_id/discussion\"" /tmp/discussion-personal-project.html
+
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   --data-urlencode 'body=<p>Personal root <strong>bold</strong><script>bad()</script></p>'   "$BASE_URL/projects/$personal_id/discussion")
+test "$code" = "302"
+personal_root=$(db "SELECT id FROM discussion_comments WHERE project_id=$personal_id AND task_id IS NULL AND author_user_id=$admin_id ORDER BY id DESC LIMIT 1")
+test -n "$personal_root"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$personal_root")" = "1"
+test "$(db "SELECT COUNT(*) FROM domain_events WHERE comment_id=$personal_root AND event_type='discussion.comment.created' AND visibility_user_id=$admin_id AND visibility_team_id IS NULL")" = "1"
+personal_body=$(db "SELECT body_html FROM discussion_comments WHERE id=$personal_root")
+printf '%s' "$personal_body" | grep -q '<strong>bold</strong>'
+if printf '%s' "$personal_body" | grep -qi '<script'; then
+  echo 'Personal discussion sanitizer preserved script content.' >&2
+  exit 1
+fi
+
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   --data-urlencode 'body=<p>Personal reply</p>'   "$BASE_URL/projects/$personal_id/discussion/$personal_root/reply")
+test "$code" = "302"
+personal_reply=$(db "SELECT id FROM discussion_comments WHERE parent_comment_id=$personal_root AND project_id=$personal_id ORDER BY id DESC LIMIT 1")
+test -n "$personal_reply"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$personal_reply")" = "1"
+
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   --data-urlencode 'body=<p>Personal root edited</p>'   "$BASE_URL/projects/$personal_id/discussion/$personal_root")
+test "$code" = "302"
+grep -q 'Personal root edited' < <(db "SELECT body_html FROM discussion_comments WHERE id=$personal_root")
+test "$(db "SELECT COUNT(*) FROM domain_events WHERE comment_id=$personal_root AND event_type='discussion.comment.updated' AND visibility_user_id=$admin_id")" = "1"
+
+response=$(curl --fail --silent -H 'Accept: application/json'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   --data-urlencode 'title=Personal discussion task'   --data-urlencode 'description=Original task description'   --data-urlencode "project_id=$personal_id"   "$BASE_URL/tasks/quick-add")
+printf '%s' "$response" | grep -q '"success":true'
+personal_task=$(db "SELECT id FROM tasks WHERE project_id=$personal_id AND title='Personal discussion task' LIMIT 1")
+test -n "$personal_task"
+curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/tasks/$personal_task/discussion" > /tmp/discussion-personal-task.html
+personal_task_csrf=$(csrf_from /tmp/discussion-personal-task.html)
+test -n "$personal_task_csrf"
+grep -q 'id="discussion"' /tmp/discussion-personal-task.html
+grep -q 'class="discussion-workspace task-discussion-workspace"' /tmp/discussion-personal-task.html
+grep -q 'data-discussion-command="insertOrderedList"' /tmp/discussion-personal-task.html
+
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_task_csrf"   --data-urlencode 'body=<p>Personal task note</p>'   "$BASE_URL/tasks/$personal_task/discussion")
+test "$code" = "302"
+personal_task_comment=$(db "SELECT id FROM discussion_comments WHERE task_id=$personal_task AND project_id IS NULL AND author_user_id=$admin_id ORDER BY id DESC LIMIT 1")
+test -n "$personal_task_comment"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$personal_task_comment")" = "1"
+test "$(db "SELECT COUNT(*) FROM domain_events WHERE comment_id=$personal_task_comment AND event_type='discussion.comment.created' AND visibility_user_id=$admin_id AND visibility_team_id IS NULL")" = "1"
+
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_task_csrf"   --data-urlencode 'body=<p>Personal task reply</p>'   "$BASE_URL/tasks/$personal_task/discussion/$personal_task_comment/reply")
+test "$code" = "302"
+personal_task_reply=$(db "SELECT id FROM discussion_comments WHERE parent_comment_id=$personal_task_comment AND task_id=$personal_task ORDER BY id DESC LIMIT 1")
+test -n "$personal_task_reply"
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_task_csrf"   --data-urlencode 'body=<p>Personal task reply edited</p>'   "$BASE_URL/tasks/$personal_task/discussion/$personal_task_reply")
+test "$code" = "302"
+grep -q 'Personal task reply edited' < <(db "SELECT body_html FROM discussion_comments WHERE id=$personal_task_reply")
+
+response=$(curl --fail --silent -H 'Accept: application/json'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   --data-urlencode 'title=Personal standalone discussion task'   "$BASE_URL/tasks/quick-add")
+printf '%s' "$response" | grep -q '"success":true'
+standalone_task=$(db "SELECT id FROM tasks WHERE project_id IS NULL AND created_by=$admin_id AND title='Personal standalone discussion task' LIMIT 1")
+test -n "$standalone_task"
+curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/tasks/$standalone_task/discussion" > /tmp/discussion-standalone-task.html
+standalone_csrf=$(csrf_from /tmp/discussion-standalone-task.html)
+test -n "$standalone_csrf"
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$standalone_csrf"   --data-urlencode 'body=<p>Standalone personal note</p>'   "$BASE_URL/tasks/$standalone_task/discussion")
+test "$code" = "302"
+standalone_comment=$(db "SELECT id FROM discussion_comments WHERE task_id=$standalone_task AND project_id IS NULL AND author_user_id=$admin_id ORDER BY id DESC LIMIT 1")
+test -n "$standalone_comment"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$standalone_comment")" = "1"
+curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$personal_id" > /tmp/discussion-personal-project-show.html
+grep -q 'Personal root edited' /tmp/discussion-personal-project-show.html
+test "$(db "SELECT description FROM projects WHERE id=$personal_id AND owner_user_id=$admin_id")" = "Original personal description"
+test "$(db "SELECT description FROM tasks WHERE id=$personal_task")" = "Original task description"
 
 # Independent member session.
 curl --fail --silent --cookie-jar "$MEMBER_COOKIES" "$BASE_URL/login" > /tmp/discussion-login.html
@@ -80,6 +156,40 @@ curl --fail --silent --cookie "$MEMBER_COOKIES" "$BASE_URL/projects/$project_id/
 member_csrf=$(csrf_from /tmp/discussion-project-member.html)
 test -n "$member_csrf"
 grep -q 'id="discussion"' /tmp/discussion-project-member.html
+
+# A foreign user cannot read or mutate personal project/task discussions.
+test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$MEMBER_COOKIES" "$BASE_URL/projects/$personal_id/discussion")" = "404"
+test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$personal_task/discussion")" = "404"
+test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$standalone_task/discussion")" = "404"
+before_personal=$(db "SELECT COUNT(*) FROM discussion_comments WHERE project_id=$personal_id")
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$MEMBER_COOKIES"   --data-urlencode "_csrf=$member_csrf"   --data-urlencode 'body=<p>Foreign personal injection</p>'   "$BASE_URL/projects/$personal_id/discussion")
+test "$code" = "302"
+test "$(db "SELECT COUNT(*) FROM discussion_comments WHERE project_id=$personal_id")" = "$before_personal"
+before_personal_task=$(db "SELECT COUNT(*) FROM discussion_comments WHERE task_id=$personal_task")
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$MEMBER_COOKIES"   --data-urlencode "_csrf=$member_csrf"   --data-urlencode 'body=<p>Foreign task injection</p>'   "$BASE_URL/tasks/$personal_task/discussion")
+test "$code" = "302"
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$MEMBER_COOKIES"   --data-urlencode "_csrf=$member_csrf"   --data-urlencode 'body=<p>Forged edit</p>'   "$BASE_URL/projects/$personal_id/discussion/$personal_root")
+test "$code" = "302"
+test "$(db "SELECT COUNT(*) FROM discussion_comments WHERE task_id=$personal_task")" = "$before_personal_task"
+grep -q 'Personal root edited' < <(db "SELECT body_html FROM discussion_comments WHERE id=$personal_root")
+test "$(db "SELECT deleted_at IS NULL FROM discussion_comments WHERE id=$personal_reply")" = "1"
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$MEMBER_COOKIES"   --data-urlencode "_csrf=$member_csrf"   "$BASE_URL/projects/$personal_id/discussion/$personal_reply/delete")
+test "$code" = "302"
+test "$(db "SELECT deleted_at IS NULL FROM discussion_comments WHERE id=$personal_reply")" = "1"
+
+# The owner can soft-delete roots and replies; replies survive root deletion until removed.
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   "$BASE_URL/projects/$personal_id/discussion/$personal_root/delete")
+test "$code" = "302"
+test "$(db "SELECT deleted_at IS NOT NULL FROM discussion_comments WHERE id=$personal_root")" = "1"
+test "$(db "SELECT COUNT(*) FROM domain_events WHERE comment_id=$personal_root AND event_type='discussion.comment.deleted' AND visibility_user_id=$admin_id AND visibility_team_id IS NULL")" = "1"
+test "$(db "SELECT deleted_at IS NULL FROM discussion_comments WHERE id=$personal_reply")" = "1"
+curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$personal_id/discussion" > /tmp/discussion-personal-after-delete.html
+grep -q 'Comment deleted' /tmp/discussion-personal-after-delete.html
+grep -q 'Personal reply' /tmp/discussion-personal-after-delete.html
+grep -q 'discussion-comment-meta' /tmp/discussion-personal-after-delete.html
+code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$ADMIN_COOKIES"   --data-urlencode "_csrf=$personal_csrf"   "$BASE_URL/projects/$personal_id/discussion/$personal_reply/delete")
+test "$code" = "302"
+test "$(db "SELECT deleted_at IS NOT NULL FROM discussion_comments WHERE id=$personal_reply")" = "1"
 
 # Member posts sanitized project comment.
 code=$(curl --silent -o /dev/null -w '%{http_code}'   --cookie "$MEMBER_COOKIES"   --data-urlencode "_csrf=$member_csrf"   --data-urlencode 'body=<p>Hello @ciadmin <script>alert(1)</script><strong>team</strong></p>'   "$BASE_URL/projects/$project_id/discussion")

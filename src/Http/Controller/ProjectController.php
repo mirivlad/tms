@@ -129,12 +129,8 @@ final class ProjectController
             }
         }
 
-        $discussionComments = $project->ownerTeamId !== null
-            ? $this->discussions->listForProject($userId, $project->id)
-            : [];
-        $taskDiscussionComments = $project->ownerTeamId !== null
-            ? $this->discussions->listTaskCommentsForProject($userId, $project->id)
-            : [];
+        $discussionComments = $this->discussions->listForProject($userId, $project->id);
+        $taskDiscussionComments = $this->discussions->listTaskCommentsForProject($userId, $project->id);
         $taskTitles = [];
         foreach ($tasks as $task) {
             $taskTitles[$task->id] = $task->title;
@@ -162,9 +158,8 @@ final class ProjectController
                 ?: ($right['comment']->id <=> $left['comment']->id),
         );
         $recentDiscussion = array_slice($recentDiscussion, 0, 5);
-        $discussionStat = $project->ownerTeamId !== null
-            ? ($this->discussionReads->statsForProjects($userId, [$project->id])[$project->id] ?? ['count' => 0, 'unread' => 0])
-            : ['count' => 0, 'unread' => 0];
+        $discussionStat = $this->discussionReads->statsForProjects($userId, [$project->id])[$project->id]
+            ?? ['count' => 0, 'unread' => 0];
 
         $statusSummary = [];
         foreach ($statuses as $status) {
@@ -272,10 +267,6 @@ final class ProjectController
         if (!$project instanceof ProjectRecord) {
             return $project;
         }
-        if ($project->ownerTeamId === null) {
-            $response->getBody()->write($this->translator->trans('discussions.unavailable'));
-            return $response->withStatus(404)->withHeader('Content-Type', 'text/plain; charset=utf-8');
-        }
 
         $userId = $this->userId();
         $projectComments = $this->discussions->listForProject($userId, $project->id);
@@ -312,10 +303,9 @@ final class ProjectController
                 'discussion_notice' => $this->consumeDiscussionNotice(),
                 'discussion_base_url' => '/projects/' . $project->id . '/discussion',
                 'discussion_current_user_id' => $userId,
-                'discussion_can_moderate' => $this->teams->roleForUser(
-                    $userId,
-                    (int) $project->ownerTeamId,
-                ) === 'lead',
+                'discussion_can_moderate' => $project->isPersonal()
+                    || ($project->ownerTeamId !== null
+                        && $this->teams->roleForUser($userId, $project->ownerTeamId) === 'lead'),
                 'discussion_project_stat' => $projectStat,
                 'discussion_task_threads' => $taskThreads,
             ],
@@ -463,7 +453,7 @@ final class ProjectController
             'project' => $project,
             'project_team' => $team,
             'can_manage' => $this->projects->canManageForUser($this->userId(), $project->id),
-            'discussion_enabled' => $project->ownerTeamId !== null && $team !== null,
+            'discussion_enabled' => $project->isPersonal() || $team !== null,
         ];
     }
 

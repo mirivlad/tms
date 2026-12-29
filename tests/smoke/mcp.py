@@ -448,6 +448,43 @@ print("MCP multiline custom field passed")
 
 # MCP team lifecycle, invitations and discussions on disposable users only.
 if os.environ.get("MCP_TEST_USER") and os.environ.get("MCP_FOREIGN_USER"):
+    personal_proj=call("create_project",{"name":"MCP personal discussion fixture","description":"Private discussion project","request_key":"personal-discussion-project"})["project_id"]
+    personal_task=call("create_task",{"title":"Personal discussion task","project_id":personal_proj,"request_key":"personal-discussion-task"})["task_id"]
+    assert call("list_comments",{"project_id":personal_proj})["total"]==0
+    personal_root=call("add_comment",{"project_id":personal_proj,"body":"<p>Private project note <strong>bold</strong></p>","request_key":"personal-project-comment"})["comment_id"]
+    assert call("add_comment",{"project_id":personal_proj,"body":"<p>Private project note <strong>bold</strong></p>","request_key":"personal-project-comment"})["replayed"]
+    personal_reply=call("add_comment",{"project_id":personal_proj,"body":"<p>Private reply</p>","parent_comment_id":personal_root,"request_key":"personal-project-reply"})["comment_id"]
+    page_one=call("list_comments",{"project_id":personal_proj,"limit":1})
+    assert page_one["total"]==2 and page_one["next_offset"]==1 and page_one["comments"][0]["id"]==personal_root
+    page_two=call("list_comments",{"project_id":personal_proj,"limit":1,"offset":1})
+    assert page_two["total"]==2 and page_two["next_offset"] is None and page_two["comments"][0]["id"]==personal_reply
+    call("update_comment",{"project_id":personal_proj,"comment_id":personal_root,"body":"<p>Edited private project note</p>","request_key":"personal-project-edit"})
+    updated=call("list_comments",{"project_id":personal_proj})["comments"]
+    assert "Edited private project note" in updated[0]["bodyHtml"]
+    call("mark_discussion_read",{"project_id":personal_proj,"request_key":"personal-project-read"})
+    call("list_comments",{"project_id":personal_proj},foreign,error=True)
+    call("add_comment",{"project_id":personal_proj,"body":"<p>Foreign comment</p>","request_key":"personal-foreign-add"},foreign,error=True)
+    call("update_comment",{"project_id":personal_proj,"comment_id":personal_root,"body":"<p>Forged</p>","request_key":"personal-foreign-edit"},foreign,error=True)
+    call("delete_comment",{"project_id":personal_proj,"comment_id":personal_reply,"confirmed":True,"request_key":"personal-foreign-delete"},foreign,error=True)
+
+    personal_task_root=call("add_comment",{"task_id":personal_task,"body":"<p>Private task note</p>","request_key":"personal-task-comment"})["comment_id"]
+    personal_task_reply=call("add_comment",{"task_id":personal_task,"body":"<p>Private task reply</p>","parent_comment_id":personal_task_root,"request_key":"personal-task-reply"})["comment_id"]
+    assert call("list_comments",{"task_id":personal_task})["total"]==2
+    call("update_comment",{"task_id":personal_task,"comment_id":personal_task_reply,"body":"<p>Edited private task reply</p>","request_key":"personal-task-reply-edit"})
+    call("list_comments",{"task_id":personal_task},foreign,error=True)
+    call("add_comment",{"task_id":personal_task,"body":"<p>Foreign task comment</p>","request_key":"personal-task-foreign-add"},foreign,error=True)
+    call("delete_comment",{"task_id":personal_task,"comment_id":personal_task_reply,"confirmed":False,"request_key":"personal-task-delete"},deletion_token,error=True)
+    call("delete_comment",{"task_id":personal_task,"comment_id":personal_task_reply,"confirmed":True,"request_key":"personal-task-delete"},deletion_token)
+    assert call("list_comments",{"task_id":personal_task})["total"]==2
+
+    standalone=call("add_comment",{"task_id":task_id,"body":"<p>Standalone personal note</p>","request_key":"personal-standalone-comment"})["comment_id"]
+    assert call("list_comments",{"task_id":task_id})["total"]==1
+    call("update_comment",{"task_id":task_id,"comment_id":standalone,"body":"<p>Edited standalone note</p>","request_key":"personal-standalone-edit"})
+    call("list_comments",{"task_id":task_id},foreign,error=True)
+    call("delete_comment",{"task_id":task_id,"comment_id":standalone,"confirmed":True,"request_key":"personal-standalone-delete"},deletion_token)
+    assert call("list_comments",{"task_id":task_id})["total"]==1
+    print("MCP personal project and task discussion safeguards passed")
+
     team_args={"name":"MCP collaboration fixture","description":"Original","request_key":"collab-team"}
     collab=call("create_team",team_args)["team_id"]
     assert call("create_team",team_args)["replayed"]

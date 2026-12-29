@@ -54,6 +54,29 @@ if [ -n "$customer_id" ]; then
   db "UPDATE tasks SET customer_id=$customer_id WHERE id=$task_id"
 fi
 
+# Personal discussion history exists before any team transfer.
+curl --fail --silent --cookie "$COOKIES" "$BASE_URL/projects/$project_id/discussion" > /tmp/transfer-discussion-personal.html
+personal_discussion_csrf=$(csrf_from /tmp/transfer-discussion-personal.html)
+test -n "$personal_discussion_csrf"
+grep -q 'id="discussion"' /tmp/transfer-discussion-personal.html
+code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
+  --data-urlencode "_csrf=$personal_discussion_csrf" --data-urlencode 'body=<p>Personal secret history</p>' \
+  "$BASE_URL/projects/$project_id/discussion")
+test "$code" = "302"
+comment_personal=$(db "SELECT id FROM discussion_comments WHERE project_id=$project_id AND body_html LIKE '%Personal secret history%' LIMIT 1")
+test -n "$comment_personal"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$comment_personal")" = "1"
+
+curl --fail --silent --cookie "$COOKIES" "$BASE_URL/tasks/$task_id/discussion" > /tmp/transfer-task-discussion-personal.html
+personal_task_csrf=$(csrf_from /tmp/transfer-task-discussion-personal.html)
+code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
+  --data-urlencode "_csrf=$personal_task_csrf" --data-urlencode 'body=<p>Personal task secret</p>' \
+  "$BASE_URL/tasks/$task_id/discussion")
+test "$code" = "302"
+comment_personal_task=$(db "SELECT id FROM discussion_comments WHERE task_id=$task_id AND body_html LIKE '%Personal task secret%' LIMIT 1")
+test -n "$comment_personal_task"
+test "$(db "SELECT project_id IS NULL AND team_id IS NULL FROM discussion_comments WHERE id=$comment_personal_task")" = "1"
+
 curl --fail --silent --cookie "$COOKIES" "$BASE_URL/projects/$project_id/settings" > /tmp/transfer-settings.html
 settings_csrf=$(csrf_from /tmp/transfer-settings.html)
 code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
@@ -72,6 +95,15 @@ discussion_csrf=$(csrf_from /tmp/transfer-discussion-a.html)
 test "$(db "SELECT COUNT(*) FROM discussion_read_markers
             WHERE user_id=$admin_id AND team_id=$team_a
               AND context_type='project' AND context_id=$project_id")" = "1"
+if grep -q 'Personal secret history' /tmp/transfer-discussion-a.html; then
+  echo 'Personal discussion leaked after moving the project to Team A.' >&2
+  exit 1
+fi
+curl --fail --silent --cookie "$COOKIES" "$BASE_URL/tasks/$task_id/discussion" > /tmp/transfer-task-discussion-a.html
+if grep -q 'Personal task secret' /tmp/transfer-task-discussion-a.html; then
+  echo 'Personal task discussion leaked after moving the project to Team A.' >&2
+  exit 1
+fi
 code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
   --data-urlencode "_csrf=$discussion_csrf" --data-urlencode 'body=<p>Team A secret history</p>' \
   "$BASE_URL/projects/$project_id/discussion")
@@ -99,6 +131,10 @@ if grep -q 'Team A secret history' /tmp/transfer-discussion-b.html; then
   echo 'Historical Team A discussion leaked after moving the project to Team B.' >&2
   exit 1
 fi
+if grep -q 'Personal secret history' /tmp/transfer-discussion-b.html; then
+  echo 'Personal discussion leaked after moving the project to Team B.' >&2
+  exit 1
+fi
 discussion_csrf=$(csrf_from /tmp/transfer-discussion-b.html)
 code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
   --data-urlencode "_csrf=$discussion_csrf" --data-urlencode 'body=<p>Team B current history</p>' \
@@ -115,9 +151,29 @@ code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
   --data-urlencode 'lifecycle_status=active' "$BASE_URL/projects/$project_id")
 test "$code" = "302"
 test "$(db "SELECT owner_user_id FROM projects WHERE id=$project_id")" = "$admin_id"
-test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" "$BASE_URL/projects/$project_id/discussion")" = "404"
+curl --fail --silent --cookie "$COOKIES" "$BASE_URL/projects/$project_id/discussion" > /tmp/transfer-discussion-personal-return.html
+personal_return_csrf=$(csrf_from /tmp/transfer-discussion-personal-return.html)
+test -n "$personal_return_csrf"
+grep -q 'Personal secret history' /tmp/transfer-discussion-personal-return.html
+if grep -q 'Team A secret history\|Team B current history' /tmp/transfer-discussion-personal-return.html; then
+  echo 'Team discussion leaked after returning the project to personal ownership.' >&2
+  exit 1
+fi
+curl --fail --silent --cookie "$COOKIES" "$BASE_URL/tasks/$task_id/discussion" > /tmp/transfer-task-discussion-personal-return.html
+grep -q 'Personal task secret' /tmp/transfer-task-discussion-personal-return.html
+if grep -q 'Team A secret history\|Team B current history' /tmp/transfer-task-discussion-personal-return.html; then
+  echo 'Team task discussion leaked after returning the project to personal ownership.' >&2
+  exit 1
+fi
+code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
+  --data-urlencode "_csrf=$personal_return_csrf" --data-urlencode 'body=<p>Personal after return</p>' \
+  "$BASE_URL/projects/$project_id/discussion")
+test "$code" = "302"
+comment_personal_return=$(db "SELECT id FROM discussion_comments WHERE project_id=$project_id AND body_html LIKE '%Personal after return%' LIMIT 1")
+test -n "$comment_personal_return"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$comment_personal_return")" = "1"
 
-# Returning to Team A reveals only Team A's original history, never Team B's.
+# Returning to Team A reveals only Team A's original history, never Team B's or personal history.
 curl --fail --silent --cookie "$COOKIES" "$BASE_URL/projects/$project_id/settings" > /tmp/transfer-settings-personal.html
 settings_csrf=$(csrf_from /tmp/transfer-settings-personal.html)
 code=$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
@@ -137,17 +193,25 @@ if grep -q 'Team B current history' /tmp/transfer-discussion-a-return.html; then
   echo 'Team B discussion leaked after returning the project to Team A.' >&2
   exit 1
 fi
+if grep -q 'Personal secret history\|Personal after return' /tmp/transfer-discussion-a-return.html; then
+  echo 'Personal discussion leaked after returning the project to Team A.' >&2
+  exit 1
+fi
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$comment_personal")" = "1"
+test "$(db "SELECT team_id IS NULL FROM discussion_comments WHERE id=$comment_personal_task")" = "1"
 
 # Cleanup.
 curl --fail --silent --cookie "$COOKIES" "$BASE_URL/tasks/$task_id/edit" > /tmp/transfer-task.html
 task_csrf=$(csrf_from /tmp/transfer-task.html)
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
   --data-urlencode "_csrf=$task_csrf" "$BASE_URL/tasks/$task_id/delete")" = "302"
+test "$(db "SELECT COUNT(*) FROM discussion_comments WHERE task_id=$task_id")" = "0"
 
 curl --fail --silent --cookie "$COOKIES" "$BASE_URL/projects/$project_id/settings" > /tmp/transfer-settings-final.html
 settings_csrf=$(csrf_from /tmp/transfer-settings-final.html)
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
   --data-urlencode "_csrf=$settings_csrf" "$BASE_URL/projects/$project_id/delete")" = "302"
+test "$(db "SELECT COUNT(*) FROM discussion_comments WHERE project_id=$project_id")" = "0"
 
 for team_id in "$team_a" "$team_b"; do
   curl --fail --silent --cookie "$COOKIES" "$BASE_URL/teams/$team_id/settings" > /tmp/transfer-team-settings.html

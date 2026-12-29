@@ -44,7 +44,7 @@ A Workspace layer is not part of the current architecture. It should be introduc
 
 Team membership controls access. Task assignment is a separate responsibility marker and must not become an ACL mechanism.
 
-Discussions are attached to Project and Task only after team authorization exists. Human comments and immutable/system activity events remain separate data concepts even when presented in one timeline.
+Discussions are attached to accessible Projects and Tasks: personal contexts are visible only to their owner, while team-owned contexts require current team membership. Each comment keeps the ownership scope where it was written. Human comments and immutable/system activity events remain separate data concepts even when presented in one timeline.
 
 ## Persistence
 

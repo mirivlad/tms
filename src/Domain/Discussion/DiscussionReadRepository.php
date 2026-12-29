@@ -28,10 +28,12 @@ final class DiscussionReadRepository
             return [];
         }
 
-        [$in, $params] = $this->inParams('task', $taskIds);
-        $params['member_user_id'] = $userId;
-        $params['read_user_id'] = $userId;
-        $params['actor_user_id'] = $userId;
+        [$in, $inParams] = $this->inParams('task', $taskIds);
+        $params = $inParams + [
+            'member_user_id' => $userId,
+            'read_user_id' => $userId,
+            'actor_user_id' => $userId,
+        ];
 
         $stmt = $this->db->prepare(
             "SELECT c.task_id AS context_id,
@@ -73,6 +75,36 @@ final class DiscussionReadRepository
             ];
         }
 
+        $personal = $this->db->prepare(
+            "SELECT c.task_id AS context_id, COUNT(*) AS comment_count
+             FROM discussion_comments c
+             INNER JOIN tasks t ON t.id = c.task_id
+             LEFT JOIN projects p ON p.id = t.project_id
+             WHERE c.task_id IN ($in)
+               AND c.project_id IS NULL
+               AND c.team_id IS NULL
+               AND c.deleted_at IS NULL
+               AND (
+                    (t.project_id IS NULL AND t.created_by = :personal_task_user)
+                    OR
+                    (p.owner_user_id = :personal_project_user AND p.owner_team_id IS NULL)
+               )
+             GROUP BY c.task_id"
+        );
+        $personal->execute($inParams + [
+            'personal_task_user' => $userId,
+            'personal_project_user' => $userId,
+        ]);
+        while (($row = $personal->fetch()) !== false) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $stats[(int) $row['context_id']] = [
+                'count' => (int) $row['comment_count'],
+                'unread' => 0,
+            ];
+        }
+
         foreach ($taskIds as $taskId) {
             $stats[$taskId] ??= ['count' => 0, 'unread' => 0];
         }
@@ -93,10 +125,12 @@ final class DiscussionReadRepository
             return [];
         }
 
-        [$in, $params] = $this->inParams('project', $projectIds);
-        $params['member_user_id'] = $userId;
-        $params['read_user_id'] = $userId;
-        $params['actor_user_id'] = $userId;
+        [$in, $inParams] = $this->inParams('project', $projectIds);
+        $params = $inParams + [
+            'member_user_id' => $userId,
+            'read_user_id' => $userId,
+            'actor_user_id' => $userId,
+        ];
 
         $stmt = $this->db->prepare(
             "SELECT p.id AS project_id,
@@ -135,6 +169,30 @@ final class DiscussionReadRepository
             $stats[(int) $row['project_id']] = [
                 'count' => (int) $row['comment_count'],
                 'unread' => (int) $row['unread_count'],
+            ];
+        }
+
+        $personal = $this->db->prepare(
+            "SELECT p.id AS project_id, COUNT(*) AS comment_count
+             FROM discussion_comments c
+             LEFT JOIN tasks t ON t.id = c.task_id
+             INNER JOIN projects p
+               ON p.id = CASE WHEN c.project_id IS NOT NULL THEN c.project_id ELSE t.project_id END
+             WHERE p.id IN ($in)
+               AND c.team_id IS NULL
+               AND c.deleted_at IS NULL
+               AND p.owner_user_id = :personal_project_owner
+               AND p.owner_team_id IS NULL
+             GROUP BY p.id"
+        );
+        $personal->execute($inParams + ['personal_project_owner' => $userId]);
+        while (($row = $personal->fetch()) !== false) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $stats[(int) $row['project_id']] = [
+                'count' => (int) $row['comment_count'],
+                'unread' => 0,
             ];
         }
 

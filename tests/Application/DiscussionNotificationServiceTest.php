@@ -66,6 +66,7 @@ final class DiscussionNotificationServiceTest extends TestCase
         $this->db->exec('CREATE TABLE tasks (
             id INTEGER PRIMARY KEY,
             project_id INTEGER NULL,
+            created_by INTEGER NOT NULL DEFAULT 0,
             title TEXT NOT NULL
         )');
         $this->db->exec('CREATE TABLE discussion_comments (
@@ -129,8 +130,9 @@ final class DiscussionNotificationServiceTest extends TestCase
         $this->db->exec("INSERT INTO team_members (team_id,user_id,role) VALUES
             (7,1,'lead'),(7,2,'member'),(7,3,'member')");
         $this->db->exec("INSERT INTO projects (id,owner_user_id,owner_team_id,name)
-            VALUES (10,NULL,7,'Shared project')");
-        $this->db->exec("INSERT INTO tasks (id,project_id,title) VALUES (100,10,'Shared task')");
+            VALUES (10,NULL,7,'Shared project'),(20,4,NULL,'Personal project')");
+        $this->db->exec("INSERT INTO tasks (id,project_id,created_by,title)
+            VALUES (100,10,1,'Shared task'),(200,20,4,'Personal task')");
         $this->db->exec("INSERT INTO notification_settings (
             user_id,email_enabled,email_address,telegram_enabled,telegram_chat_id
         ) VALUES
@@ -214,6 +216,18 @@ final class DiscussionNotificationServiceTest extends TestCase
 
         $this->service->processComment(1, $rootByLead);
         self::assertSame(2, $this->notifications->countUnreadForUser(3));
+    }
+
+    public function testPersonalDiscussionDoesNotNotifyAnyone(): void
+    {
+        $commentId = $this->discussions->createForProject(4, 20, '<p>Private @lead @member</p>');
+        $this->service->processComment(4, $commentId);
+
+        self::assertSame(0, $this->notifications->countUnreadForUser(1));
+        self::assertSame(0, $this->notifications->countUnreadForUser(2));
+        self::assertSame(0, $this->notifications->countUnreadForUser(4));
+        self::assertCount(0, $this->email->messages);
+        self::assertCount(0, $this->telegram->messages);
     }
 }
 

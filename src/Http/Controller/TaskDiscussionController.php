@@ -35,12 +35,14 @@ final class TaskDiscussionController
         $userId = $this->sessions->currentUserId() ?? 0;
         $taskId = $this->id($args, 'id');
         $task = $this->tasks->findForUser($userId, $taskId);
-        if ($task === null || $task->projectId === null) {
+        if ($task === null) {
             return $this->notFound($response);
         }
 
-        $project = $this->projects->findForUser($userId, $task->projectId);
-        if ($project === null || !$project->isTeamOwned() || $project->ownerTeamId === null) {
+        $project = $task->projectId === null
+            ? null
+            : $this->projects->findForUser($userId, $task->projectId);
+        if ($task->projectId !== null && $project === null) {
             return $this->notFound($response);
         }
 
@@ -48,6 +50,10 @@ final class TaskDiscussionController
         $stat = $stats[$taskId] ?? ['count' => 0, 'unread' => 0];
         $comments = $this->discussions->listForTask($userId, $taskId);
         $this->reads->markTaskRead($userId, $taskId);
+        $canModerate = $project === null
+            || $project->isPersonal()
+            || ($project->ownerTeamId !== null
+                && $this->teams->roleForUser($userId, $project->ownerTeamId) === 'lead');
 
         return $this->view->render($response, 'tasks/discussion.twig', [
             'csrf_token' => $this->csrfToken($request),
@@ -58,7 +64,7 @@ final class TaskDiscussionController
             'discussion_notice' => $this->consumeDiscussionNotice(),
             'discussion_base_url' => '/tasks/' . $taskId . '/discussion',
             'discussion_current_user_id' => $userId,
-            'discussion_can_moderate' => $this->teams->roleForUser($userId, $project->ownerTeamId) === 'lead',
+            'discussion_can_moderate' => $canModerate,
             'discussion_stat' => $stat,
         ]);
     }
