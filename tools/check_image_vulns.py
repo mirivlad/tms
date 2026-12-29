@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Policy checks for TMS container image reports and exception manifests.
+
+The report check is run on a Trivy JSON report produced WITHOUT an ignore file.
+It fails on:
+  * HIGH/CRITICAL vulnerabilities that have a fixed version (status "fixed" or
+    a non-empty FixedVersion), even if a CVE is listed in the exception file;
+  * any CISA KEV vulnerability of any severity, even if previously excluded.
+
+The exception check keeps exceptions targeted (package PURLs/CVE for
+vulnerabilities, paths for misconfigurations), evidence-backed and time-limited.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def load_json(path: str | Path) -> Any:
+    with Path(path).open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def evaluate_report(report: dict[str, Any], kev_ids: set[str]) -> tuple[list[str], dict[str, int]]:
+    failures: list[str] = []
+    stats = {
+        "vulnerabilities": 0,
+        "fixed_high_critical": 0,
+        "kev": 0,
+    }
+    for result in report.get("Results", []) or []:
+        for vuln in result.get("Vulnerabilities", []) or []:
+            stats["vulnerabilities"] += 1
+            vuln_id = str(vuln.get("VulnerabilityID", ""))
+            severity = str(vuln.get("Severity", "")).upper()
+            status = str(vuln.get("Status", "")).lower()
+            fixed_version = str(vuln.get("FixedVersion", "") or "")
+            fixable = status == "fixed" or bool(fixed_version)
+            if severity in {"HIGH", "CRITICAL"} and fixable:
+                stats["fixed_high_critical"] += 1
+                failures.append(
+                    f"fixable {severity} {vuln_id} in {vuln.get('PkgName', '?')} "
+                    f"(installed {vuln.get('InstalledVersion', '?')}, "
+                    f"fixed {fixed_version or status or '?'})"
+                )
+            if vuln_id.upper() in kev_ids:
+                stats["kev"] += 1
+                failures.append(
+                    f"KEV {vuln_id} ({severity or 'UNKNOWN'}) in "
+                    f"{vuln.get('PkgName', '?')} {vuln.get('InstalledVersion', '?')}"
+                )
+    return failures, stats
+
+
+def parse_exception_entries(text: str) -> list[tuple[str, dict[str, Any]]]:
+    """Parse the restricted YAML subset used by .trivyignore.yaml.
+
+    The manifest intentionally uses only section lists, scalar values and string
+    lists, so the policy can validate it with the Python standard library.
+    """
+    entries: list[tuple[str, dict[str, Any]]] = []
+    section: str | None = None
+    current: dict[str, Any] | None = None
+    current_key: str | None = None
+
+    def finish() -> None:
+        nonlocal current, current_key
+        if current is not None:
+            if section is None:
+                raise ValueError("exception entry without section")
+            entries.append((section, current))
+        current = None
+        current_key = None
+
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if not line.startswith(" "):
+            if not stripped.endswith(":"):
+                raise ValueError(f"invalid top-level line: {line!r}")
+            finish()
+            section = stripped[:-1].strip()
+            if section not in {"vulnerabilities", "misconfigurations"}:
+                raise ValueError(f"unsupported exception section: {section!r}")
+            continue
+        if line.startswith("  - "):
+            finish()
+            if section is None:
+                raise ValueError("list entry before section")
+            current = {"purls": [], "paths": []}
+            item = line[4:].strip()
+            if item.endswith(":"):
+                current_key = item[:-1].strip()
+            elif ": " in item:
+                key, value = item.split(": ", 1)
+                current[key.strip()] = value.strip().strip('"')
+            else:
+                raise ValueError(f"invalid list entry: {line!r}")
+            continue
+        if current is None or not line.startswith("    "):
+            raise ValueError(f"invalid indentation: {line!r}")
+        if stripped.startswith("- "):
+            if current_key not in {"purls", "paths"}:
+                raise ValueError(f"list item without list key: {line!r}")
+            current[current_key].append(stripped[2:].strip())
+            continue
+        if ": " in stripped:
+            key, value = stripped.split(": ", 1)
+            current_key = key.strip()
+            current[current_key] = value.strip().strip('"')
+        elif stripped.endswith(":"):
+            current_key = stripped[:-1].strip()
+        else:
+            raise ValueError(f"invalid exception line: {line!r}")
+    finish()
+    return entries
+
+
+def validate_exceptions(path: str | Path, today: dt.date | None = None) -> tuple[list[str], dict[str, int]]:
+    today = today or dt.date.today()
+    failures: list[str] = []
+    stats = {"vulnerability_entries": 0, "misconfiguration_entries": 0}
+    try:
+        entries = parse_exception_entries(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"exception manifest error: {exc}"], stats
+
+    for section, entry in entries:
+        entry_id = str(entry.get("id", ""))
+        expired_at = str(entry.get("expired_at", ""))
+        statement = str(entry.get("statement", "")).strip()
+        if section == "vulnerabilities":
+            stats["vulnerability_entries"] += 1
+            if not re.fullmatch(r"CVE-\d{4}-\d+", entry_id):
+                failures.append(f"vulnerability exception has invalid CVE id: {entry_id!r}")
+            purls = [str(p) for p in entry.get("purls", [])]
+            if not purls or any(not p.startswith("pkg:deb/debian/") for p in purls):
+                failures.append(f"{entry_id}: vulnerability exception must have package PURLs")
+            if entry_id not in statement or "https://" not in statement or len(statement) < 40:
+                failures.append(f"{entry_id}: statement must contain evidence URL and reason")
+        elif section == "misconfigurations":
+            stats["misconfiguration_entries"] += 1
+            if not entry_id:
+                failures.append("misconfiguration exception has empty id")
+            paths = [str(p) for p in entry.get("paths", [])]
+            if not paths:
+                failures.append(f"{entry_id}: misconfiguration exception must have paths")
+            if len(statement) < 20:
+                failures.append(f"{entry_id}: misconfiguration statement is too short")
+        try:
+            expiry = dt.date.fromisoformat(expired_at)
+        except ValueError:
+            failures.append(f"{entry_id or section}: invalid or missing expired_at {expired_at!r}")
+            continue
+        if expiry <= today:
+            failures.append(f"{entry_id or section}: exception expired on {expired_at} (today {today})")
+    return failures, stats
+
+
+def load_kev_ids(path: str | Path) -> set[str]:
+    data = load_json(path)
+    if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), list):
+        raise ValueError("KEV catalog must be CISA JSON with a vulnerabilities list")
+    return {
+        str(item.get("cveID", "")).upper()
+        for item in data["vulnerabilities"]
+        if item.get("cveID")
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", help="Trivy JSON report produced without an ignore file")
+    parser.add_argument("--kev", help="CISA known_exploited_vulnerabilities.json path")
+    parser.add_argument("--exceptions", help="targeted .trivyignore.yaml manifest path")
+    parser.add_argument("--today", default=dt.date.today().isoformat(), help="override date for tests")
+    args = parser.parse_args(argv)
+    if not args.report and not args.exceptions:
+        parser.error("provide --report/--kev or --exceptions")
+
+    failures: list[str] = []
+    if args.exceptions:
+        try:
+            today = dt.date.fromisoformat(args.today)
+        except ValueError:
+            parser.error("--today must be YYYY-MM-DD")
+        exc_failures, exc_stats = validate_exceptions(args.exceptions, today)
+        failures.extend(exc_failures)
+        print(
+            "exceptions: "
+            f"{exc_stats['vulnerability_entries']} vulnerability entries, "
+            f"{exc_stats['misconfiguration_entries']} misconfiguration entries"
+        )
+    if args.report:
+        if not args.kev:
+            parser.error("--report requires --kev")
+        try:
+            report = load_json(args.report)
+            kev_ids = load_kev_ids(args.kev)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"policy check error: {exc}", file=sys.stderr)
+            return 2
+        report_failures, report_stats = evaluate_report(report, kev_ids)
+        failures.extend(report_failures)
+        print(
+            "report: "
+            f"{report_stats['vulnerabilities']} vulnerabilities checked, "
+            f"{report_stats['fixed_high_critical']} fixable HIGH/CRITICAL, "
+            f"{report_stats['kev']} KEV"
+        )
+    if failures:
+        print("image security policy failed:", file=sys.stderr)
+        for failure in failures:
+            print(f"  - {failure}", file=sys.stderr)
+        return 1
+    print("image security policy passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

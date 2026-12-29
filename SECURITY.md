@@ -12,7 +12,9 @@ Include enough information to reproduce and understand the impact, but never inc
 
 ## Container image baseline
 
-The application image must use a supported PHP 8.3 Apache base updated to the current security patch, never a vulnerable runtime such as the PHP2Shell-affected build. CI builds the final image with `--pull` and scans it with Trivy for HIGH/CRITICAL vulnerabilities, secrets and Dockerfile misconfigurations. Findings with an available Debian or upstream fix fail the build. Unfixed upstream findings may be accepted only through `.trivyignore` entries with a documented reason and expiry date; exceptions must be re-audited before expiry.
+The application image must use a supported PHP 8.3 Apache base updated to the current security patch, never a vulnerable runtime such as the PHP2Shell-affected build, and must not retain compiler/header build packages in the runtime. CI builds the final image with `--pull` and scans it with Trivy for HIGH/CRITICAL vulnerabilities, secrets and Dockerfile misconfigurations. Edge and release workflows build the multi-arch image once with `--pull`, push it by digest, scan that exact digest on both platforms before promoting any tags, and never rebuild after the scan.
+
+A separate policy scan without any ignore file must pass: it blocks fixable HIGH/CRITICAL findings and any CISA KEV vulnerability of any severity, even if that CVE appears in an exception file. Unfixed upstream findings may be accepted only in `.trivyignore.yaml`, scoped to explicit package PURLs/CVE (or configuration path) with evidence and an expiry date; expired exceptions fail both Trivy and the policy check. See [docs/IMAGE_SECURITY_AUDIT.md](docs/IMAGE_SECURITY_AUDIT.md) for the current audit, residual risks and review date.
 
 ## Security invariants
 

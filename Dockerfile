@@ -16,7 +16,9 @@ LABEL org.opencontainers.image.source="https://github.com/mirivlad/tms"
 LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later"
 
 RUN docker-php-ext-install pdo_mysql opcache \
-    && a2enmod headers
+    && a2enmod headers \
+    && apt-get purge -y --auto-remove $PHPIZE_DEPS libc6-dev linux-libc-dev \
+    && rm -rf /var/lib/apt/lists/*
 
 # Refuse runtimes older than the current PHP 8.3 security baseline
 # (PHP2Shell CVE-2026-109618 / CVE-2026-109619 and 8.3.37/8.3.38 advisories).

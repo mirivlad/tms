@@ -49,17 +49,13 @@ jobs:
           grep " ${archive}$" "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum -c -
           sudo tar -xzf "${archive}" -C /usr/local/bin trivy
 
+      - name: Test image security policy
+        run: python3 -m unittest discover -s tests/policy -p 'test_*.py' -v
+
       - name: Scan final image
-        run: |
-          trivy image \
-            --scanners vuln,secret,misconfig \
-            --severity HIGH,CRITICAL \
-            --ignorefile .trivyignore \
-            --skip-check-update \
-            --skip-version-check \
-            --disable-telemetry \
-            --exit-code 1 \
-            tms-image:ci
+        env:
+          KEV_FILE: /tmp/tms-kev-catalog.json
+        run: bash tools/check_image_security.sh tms-image:ci linux/amd64
 
   documentation:
     runs-on: ubuntu-latest
