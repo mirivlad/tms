@@ -44,7 +44,7 @@
                             <span class="priority priority-{{ task.priority }}">{{ priority_labels[task.priority]|default(t('priority.medium')) }}</span>
                             {% if task.deadline %}<span class="muted small">{{ task.deadline|date('Y-m-d H:i') }}</span>{% endif %}
                         </div>
-                        <a class="task-card-title" href="/tasks/{{ task.id }}/edit" data-task-preview="{{ task.id }}">{{ task.title }}</a>
+                        <a class="task-card-title" href="/tasks/{{ task.id }}">{{ task.title }}</a>
                         {% if task.description %}<p class="task-card-description">{{ task.description|striptags }}</p>{% endif %}
                         <div class="task-card-meta">
                             {% set checklist_stat = checklist_progress[task.id]|default(null) %}
@@ -55,7 +55,7 @@
                             {% if customer_map[task.customerId] is defined %}<span>{{ customer_map[task.customerId].name }}</span>{% endif %}
                         </div>
                         {% set discussion_stat = discussion_stats[task.id]|default({'count': 0, 'unread': 0}) %}
-                        <a class="discussion-link task-card-discussion" href="/tasks/{{ task.id }}/discussion">
+                        <a class="discussion-link task-card-discussion" href="/tasks/{{ task.id }}#discussion">
                             {{ t('discussions.open') }}
                             <span class="count-badge">{{ discussion_stat.count }}</span>
                             {% if discussion_stat.unread > 0 %}<span class="discussion-unread-badge">{{ discussion_stat.unread }}</span>{% endif %}

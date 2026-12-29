@@ -56,7 +56,7 @@
                     </summary>
                     <div class="project-task-thread-preview">
                         {% include 'discussions/_read_only_thread.twig' with {'comments': thread.comments} %}
-                        <a class="button-link secondary-link compact task-thread-open" href="/tasks/{{ thread.task.id }}/discussion">{{ t('discussions.open') }}</a>
+                        <a class="button-link secondary-link compact task-thread-open" href="/tasks/{{ thread.task.id }}#discussion">{{ t('discussions.open') }}</a>
                     </div>
                 </details>
             {% endfor %}

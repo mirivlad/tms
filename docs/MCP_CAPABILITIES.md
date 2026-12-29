@@ -16,7 +16,7 @@ The server is stateless; there is no session ID or SSE stream. GET/DELETE are no
 
 | UI area | MCP 0.7.0 |
 |---|---|
-| Tasks, quick add/edit, board status, completion, deadlines, filters | Covered by task tools and list/summarize tools |
+| Tasks, quick add/edit, board status, completion, deadlines, filters | Covered by task tools and list/summarize tools; descriptions round-trip plain/Markdown/HTML cleanly |
 | Task bulk edits and deletion | Exact ID sets; atomic, max 100; no bulk project moves/custom values |
 | Checklist, recurrence, custom fields and history | Covered; remove recurrence before move; reject lossy field moves |
 | Project lifecycle and ownership | Covered; ownership changes require confirmation |
@@ -31,6 +31,8 @@ The server is stateless; there is no session ID or SSE stream. GET/DELETE are no
 | Username/password/email, external delivery addresses and account links | Intentionally web-only; credential and identity security boundary |
 | Browser/device registration, Telegram linking, SMTP, webhooks, user management, tokens | Intentionally web/admin-only |
 | Visual layout, sorting/rendering of GUI | Client's responsibility; saved view queries preserve supported sorting |
+
+Task create/update accepts plain text, Markdown or sanitized rich HTML for `description`. Task read tools return a readable Markdown/plain `description` (no mixed `br`/newline markup) and the normalized rich `descriptionHtml`; repeated reads and updates preserve safe formatting without double escaping or tag accumulation. The permanent browser task card is `/tasks/{id}`.
 
 This is functional coverage of ordinary task management, not a claim that every browser route is exposed. Existing user permissions and confirmation requirements apply. The source of truth for exact tool schemas is tools/list, not this table.
 

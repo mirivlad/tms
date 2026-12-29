@@ -13,7 +13,7 @@
         {% else %}
             <div class="task-list compact-list">
                 {% for task in next_tasks %}
-                    <a class="task-row" href="/tasks/{{ task.id }}/edit" data-task-preview="{{ task.id }}">
+                    <a class="task-row" href="/tasks/{{ task.id }}">
                         <span class="status-dot" style="--status-color: {{ status_map[task.statusId].color|default('var(--status-neutral)') }}"></span>
                         <span class="task-row-main">
                             <strong>{{ task.title }}</strong>

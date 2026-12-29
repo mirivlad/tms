@@ -53,7 +53,7 @@ final class ChecklistController
         } catch (DomainException $error) {
             $this->noticeRaw('error', $this->message($error));
         }
-        return $this->redirect($response, $task->id);
+        return $this->redirect($request, $response, $task->id);
     }
 
     /** @param array<string, string> $args */
@@ -90,7 +90,7 @@ final class ChecklistController
         } catch (DomainException $error) {
             $this->noticeRaw('error', $this->message($error));
         }
-        return $this->redirect($response, $task->id);
+        return $this->redirect($request, $response, $task->id);
     }
 
     /** @param array<string, string> $args */
@@ -132,7 +132,7 @@ final class ChecklistController
             ], JSON_THROW_ON_ERROR));
             return $response->withHeader('Content-Type', 'application/json');
         }
-        return $this->redirect($response, $task->id);
+        return $this->redirect($request, $response, $task->id);
     }
 
     /** @param array<string, string> $args */
@@ -162,7 +162,7 @@ final class ChecklistController
         } catch (DomainException $error) {
             $this->noticeRaw('error', $this->message($error));
         }
-        return $this->redirect($response, $task->id);
+        return $this->redirect($request, $response, $task->id);
     }
 
     /** @param array<string, string> $args */
@@ -187,7 +187,7 @@ final class ChecklistController
             );
             $this->notice('success', 'checklist.deleted');
         }
-        return $this->redirect($response, $task->id);
+        return $this->redirect($request, $response, $task->id);
     }
 
     /** @param array<string, string> $args */
@@ -222,10 +222,18 @@ final class ChecklistController
         return is_array($body) ? $body : [];
     }
 
-    private function redirect(ResponseInterface $response, int $taskId): ResponseInterface
-    {
+    private function redirect(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        int $taskId,
+    ): ResponseInterface {
+        $body = $this->body($request);
+        $returnTo = is_string($body['return_to'] ?? null) ? (string) $body['return_to'] : '';
+        $base = $returnTo === '/tasks/' . $taskId
+            ? '/tasks/' . $taskId
+            : '/tasks/' . $taskId . '/edit';
         return $response
-            ->withHeader('Location', '/tasks/' . $taskId . '/edit#checklist')
+            ->withHeader('Location', $base . '#checklist')
             ->withStatus(302);
     }
 

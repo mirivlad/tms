@@ -4,7 +4,7 @@
     {% endif %}
 
     <form class="discussion-compose" method="post" action="{{ discussion_base_url }}" data-discussion-form>
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
         <div class="discussion-composer discussion-editor" data-discussion-editor data-link-prompt="{{ t('discussions.link_prompt') }}">
             <textarea class="discussion-source" name="body" rows="4" maxlength="20000" placeholder="{{ t('discussions.body_placeholder') }}"></textarea>
             <div class="discussion-surface" contenteditable="true" role="textbox" aria-multiline="true"
@@ -49,7 +49,7 @@
                                     <details>
                                         <summary class="text-link">{{ t('discussions.reply') }}</summary>
                                         <form method="post" action="{{ discussion_base_url }}/{{ comment.id }}/reply" data-discussion-form>
-                                            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                            <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
                                             <div class="discussion-editor compact-editor" data-discussion-editor data-link-prompt="{{ t('discussions.link_prompt') }}">
                                                 <textarea class="discussion-source" name="body" rows="3" maxlength="20000" placeholder="{{ t('discussions.body_placeholder') }}"></textarea>
                                                 <div class="discussion-surface" contenteditable="true" role="textbox" aria-multiline="true"
@@ -66,7 +66,7 @@
                                         <details>
                                             <summary class="text-link">{{ t('discussions.edit') }}</summary>
                                             <form method="post" action="{{ discussion_base_url }}/{{ comment.id }}" data-discussion-form>
-                                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
                                                 <div class="discussion-editor compact-editor" data-discussion-editor data-link-prompt="{{ t('discussions.link_prompt') }}">
                                                     <textarea class="discussion-source" name="body" rows="3" maxlength="20000">{{ comment.bodyHtml }}</textarea>
                                                     <div class="discussion-surface" contenteditable="true" role="textbox" aria-multiline="true" hidden></div>
@@ -82,7 +82,7 @@
                                     {% if comment.authorUserId == discussion_current_user_id or discussion_can_moderate %}
                                         <form method="post" action="{{ discussion_base_url }}/{{ comment.id }}/delete"
                                               onsubmit="return confirm('{{ t('discussions.delete_confirm')|e('js') }}')">
-                                            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                            <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
                                             <button class="danger-link compact" type="submit">{{ t('discussions.delete') }}</button>
                                         </form>
                                     {% endif %}
@@ -113,7 +113,7 @@
                                                             <details>
                                                                 <summary class="text-link">{{ t('discussions.edit') }}</summary>
                                                                 <form method="post" action="{{ discussion_base_url }}/{{ reply.id }}" data-discussion-form>
-                                                                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                                                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
                                                                     <div class="discussion-editor compact-editor" data-discussion-editor data-link-prompt="{{ t('discussions.link_prompt') }}">
                                                                         <textarea class="discussion-source" name="body" rows="3" maxlength="20000">{{ reply.bodyHtml }}</textarea>
                                                                         <div class="discussion-surface" contenteditable="true" role="textbox" aria-multiline="true" hidden></div>
@@ -128,7 +128,7 @@
                                                         {% if reply.authorUserId == discussion_current_user_id or discussion_can_moderate %}
                                                             <form method="post" action="{{ discussion_base_url }}/{{ reply.id }}/delete"
                                                                   onsubmit="return confirm('{{ t('discussions.delete_confirm')|e('js') }}')">
-                                                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
                                                                 <button class="danger-link compact" type="submit">{{ t('discussions.delete') }}</button>
                                                             </form>
                                                         {% endif %}

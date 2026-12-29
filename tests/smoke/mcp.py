@@ -75,6 +75,36 @@ completed = call("complete_task", {"task_id": task_id, "request_key": "smoke-com
 statuses = call("list_statuses", {})["statuses"]
 assert any(s["id"] == completed["task"]["statusId"] and s["isCompletion"] for s in statuses)
 assert call("get_task", {"task_id": task_id}, read)["task"]["id"] == task_id
+
+# Task descriptions round-trip plain text, Markdown and rich HTML without mixed br/newlines.
+plain_description = "Line one\n\nLine two & <3"
+plain = call("create_task", {"title": "MCP description plain", "description": plain_description, "request_key": "desc-plain"})
+plain_id = plain["task_id"]
+assert plain["task"]["description"] == plain_description, plain["task"]["description"]
+assert plain["task"]["descriptionHtml"] == "Line one<br><br>Line two &amp; &lt;3", plain["task"]["descriptionHtml"]
+assert "<br>" not in plain["task"]["description"]
+plain_updated = call("update_task", {"task_id": plain_id, "description": plain["task"]["description"] + "\n\nThird", "request_key": "desc-plain-edit"})
+assert plain_updated["task"]["description"] == plain_description + "\n\nThird"
+rich_markdown = "**bold** and *italic* with `code`\n\n- one\n- two\n\n[link](https://example.com/a?b=1&c=2)"
+rich = call("create_task", {"title": "MCP description markdown", "description": rich_markdown, "request_key": "desc-markdown"})
+rich_id = rich["task_id"]
+rich_html = rich["task"]["descriptionHtml"]
+rich_text = rich["task"]["description"]
+assert rich_text == rich_markdown, rich_text
+assert "<strong>bold</strong>" in rich_html and "<code>code</code>" in rich_html
+assert "<ul><li>one</li><li>two</li></ul>" in rich_html
+assert 'href="https://example.com/a?b=1&amp;c=2"' in rich_html
+for cycle in range(3):
+    again = call("update_task", {"task_id": rich_id, "description": rich_text, "request_key": f"desc-md-cycle-{cycle}"})
+    assert again["task"]["description"] == rich_markdown
+    assert again["task"]["descriptionHtml"] == rich_html
+for cycle in range(2):
+    again = call("update_task", {"task_id": rich_id, "description": rich_html, "request_key": f"desc-html-cycle-{cycle}"})
+    assert again["task"]["descriptionHtml"] == rich_html
+    assert again["task"]["description"] == rich_markdown
+safe_only = call("update_task", {"task_id": rich_id, "description": "<p>Safe</p><script>bad()</script>", "request_key": "desc-xss"})
+assert safe_only["task"]["descriptionHtml"] == "<p>Safe</p>"
+assert "<script" not in safe_only["task"]["description"] and "<script" not in safe_only["task"]["descriptionHtml"]
 print("MCP smoke tests passed")
 
 
@@ -137,6 +167,24 @@ if os.environ.get("MCP_TEST_USER"):
     assert not tools["delete_tasks"]["annotations"]["readOnlyHint"]
     assert len(rpc("tools/list")["result"]["tools"]) == 61
     print("MCP opt-in scope issuance and tool discovery passed")
+
+    # A task edited through the real web form is read back as clean Markdown/HTML by MCP.
+    ui_title = "MCP UI rich description " + os.urandom(3).hex()
+    ui_description = '<p>UI <strong>rich</strong> &amp; <a href="https://example.com/ui">link</a></p><ul><li>One</li><li>Two</li></ul>'
+    ui_expected_html = '<p>UI <strong>rich</strong> &amp; <a href="https://example.com/ui" rel="noopener noreferrer">link</a></p><ul><li>One</li><li>Two</li></ul>'
+    form_page, _ = page("/tasks/new")
+    form_status = re.search(r'<option value="([0-9]+)" selected>', form_page).group(1)
+    page("/tasks", {"_csrf": csrf(form_page), "title": ui_title, "description": ui_description,
+                    "status_id": form_status, "priority": "medium"})
+    ui_task = next(t for t in call("list_tasks", {"query": ui_title})["tasks"] if t["title"] == ui_title)
+    assert ui_task["descriptionHtml"] == ui_expected_html, ui_task["descriptionHtml"]
+    assert "<br>" not in ui_task["description"] and "&lt;" not in ui_task["description"]
+    assert "**rich**" in ui_task["description"] and "- One" in ui_task["description"]
+    ui_updated = call("update_task", {"task_id": ui_task["id"], "description": ui_task["description"],
+                                      "request_key": "ui-mcp-desc-roundtrip"})
+    assert ui_updated["task"]["descriptionHtml"] == ui_expected_html
+    card_html, _ = page(f"/tasks/{ui_task['id']}")
+    assert '<strong>rich</strong>' in card_html and 'href="https://example.com/ui"' in card_html
 
     # Every fixture is created by this smoke test; the production API is not used.
     def fixture(label, token=write):

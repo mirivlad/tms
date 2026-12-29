@@ -165,7 +165,7 @@ final class NotificationRunnerTest extends TestCase
             (int) $db->query("SELECT COUNT(*) FROM internal_notifications WHERE notification_type='reminder_planned_upcoming'")->fetchColumn(),
         );
         self::assertSame(
-            '/tasks/101/edit',
+            '/tasks/101',
             (string) $db->query("SELECT target_url FROM internal_notifications LIMIT 1")->fetchColumn(),
         );
 

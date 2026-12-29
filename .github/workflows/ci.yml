@@ -298,6 +298,9 @@ jobs:
       - name: Exercise project and task discussions
         run: bash tests/smoke/discussions.sh
 
+      - name: Exercise task card and description workflow
+        run: bash tests/smoke/task-view.sh
+
       - name: Exercise project custom field workflow
         run: bash tests/smoke/project-custom-fields.sh
 

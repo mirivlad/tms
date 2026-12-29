@@ -58,11 +58,7 @@ final class QuickTaskController
             $scheduledAt = $this->normalizeDateTime($body['scheduled_at'] ?? null, 'validation.scheduled_at_invalid');
             $safeDescription = $description === ''
                 ? ''
-                : $this->sanitizer->sanitize(nl2br(htmlspecialchars(
-                    $description,
-                    ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5,
-                    'UTF-8',
-                ), false));
+                : $this->sanitizer->fromPlainText($description);
 
             $taskId = $this->tasks->createForUser(
                 $userId,

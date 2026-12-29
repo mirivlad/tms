@@ -274,7 +274,7 @@ grep -q 'Lead reply' /tmp/discussion-thread.html
 
 # Task discussion is a standalone workspace, not part of task editing.
 curl --fail --silent --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$task_id/edit" > /tmp/discussion-task-edit.html
-grep -q "href=\"/tasks/$task_id/discussion\"" /tmp/discussion-task-edit.html
+grep -q "href=\"/tasks/$task_id#discussion\"" /tmp/discussion-task-edit.html
 if grep -q 'id="discussion"' /tmp/discussion-task-edit.html; then
   echo 'Task edit unexpectedly embeds the discussion thread.' >&2
   exit 1
@@ -304,7 +304,7 @@ test "$(db "SELECT COUNT(*) FROM internal_notifications
 
 # A new comment from another team member is unread until the discussion is opened.
 curl --fail --silent --get --cookie "$ADMIN_COOKIES" --data-urlencode "project=$project_id" "$BASE_URL/tasks" > /tmp/discussion-task-list-unread.html
-grep -q "href=\"/tasks/$task_id/discussion\"" /tmp/discussion-task-list-unread.html
+grep -q "href=\"/tasks/$task_id#discussion\"" /tmp/discussion-task-list-unread.html
 grep -q 'discussion-unread-badge' /tmp/discussion-task-list-unread.html
 
 curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/tasks/$task_id/discussion" > /tmp/discussion-task-admin-thread.html
@@ -319,7 +319,7 @@ test "$(db "SELECT COUNT(*) FROM discussion_read_markers
 curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$project_id/discussion" > /tmp/discussion-project-aggregate.html
 grep -q 'Discussion task' /tmp/discussion-project-aggregate.html
 grep -q 'Task-specific context' /tmp/discussion-project-aggregate.html
-grep -q "href=\"/tasks/$task_id/discussion\"" /tmp/discussion-project-aggregate.html
+grep -q "href=\"/tasks/$task_id#discussion\"" /tmp/discussion-project-aggregate.html
 
 curl --fail --silent --cookie "$ADMIN_COOKIES" "$BASE_URL/notifications" > /tmp/discussion-admin-inbox-final.html
 admin_inbox_csrf=$(csrf_from /tmp/discussion-admin-inbox-final.html)

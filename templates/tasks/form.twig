@@ -11,7 +11,7 @@
             <a class="button-link secondary-link compact" href="/tasks/{{ task.id }}/history">{{ t('activity.title') }}</a>
         {% endif %}
         {% if task and discussion_enabled %}
-            <a class="button-link secondary-link compact discussion-link" href="/tasks/{{ task.id }}/discussion">
+            <a class="button-link secondary-link compact discussion-link" href="/tasks/{{ task.id }}#discussion">
                 {{ t('discussions.open') }}
                 <span class="count-badge">{{ discussion_stat.count }}</span>
                 {% if discussion_stat.unread > 0 %}
@@ -19,7 +19,7 @@
                 {% endif %}
             </a>
         {% endif %}
-        <a class="text-link" href="/tasks">{{ t('task_form.back') }}</a>
+        <a class="text-link" href="{{ task ? '/tasks/' ~ task.id : '/tasks' }}">{{ task ? t('task_view.back') : t('task_form.back') }}</a>
     </div>
 </div>
 
@@ -150,7 +150,7 @@
 
         <div class="form-actions field-wide">
             <button type="submit">{{ task ? t('task_form.save_changes') : t('task_form.create_task') }}</button>
-            <a class="button-link secondary-link" href="/tasks">{{ t('common.cancel') }}</a>
+            <a class="button-link secondary-link" href="{{ task ? '/tasks/' ~ task.id : '/tasks' }}">{{ t('common.cancel') }}</a>
         </div>
     </form>
 </section>

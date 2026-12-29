@@ -115,7 +115,7 @@ final class DiscussionNotificationService implements DomainEventConsumer
         array $context,
     ): void {
         $targetUrl = $context['task_id'] !== null
-            ? '/tasks/' . $context['task_id'] . '/discussion#comment-' . $context['comment_id']
+            ? '/tasks/' . $context['task_id'] . '#comment-' . $context['comment_id']
             : '/projects/' . $context['effective_project_id'] . '/discussion#comment-' . $context['comment_id'];
 
         $dedupeKey = hash(

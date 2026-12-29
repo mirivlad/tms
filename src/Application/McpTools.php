@@ -202,7 +202,8 @@ final class McpTools
         $limit = $this->optionalInt($args,'limit') ?? 30;
         $offset = $this->optionalInt($args,'offset') ?? 0;
         $list = $this->filteredTasks($uid,$args,$project);
-        return ['tasks'=>array_slice($list,$offset,$limit),'total'=>count($list),'next_offset'=>$offset+$limit<count($list)?$offset+$limit:null,'timezone'=>$this->timezone];
+        $page = array_map(fn (TaskRecord $task): array => $this->taskPayload($task), array_slice($list,$offset,$limit));
+        return ['tasks'=>$page,'total'=>count($list),'next_offset'=>$offset+$limit<count($list)?$offset+$limit:null,'timezone'=>$this->timezone];
     }
 
     /**
@@ -321,9 +322,37 @@ final class McpTools
         foreach ($this->fieldsForScope($uid,$task->projectId) as $field) {
             $values[$field->id]=$this->decodeField($field,$stored[$field->id]??null);
         }
-        return ['task'=>$task,'checklist'=>$this->checklists->listForTask($uid,$id),
+        return ['task'=>$this->taskPayload($task),'checklist'=>$this->checklists->listForTask($uid,$id),
             'custom_fields'=>(object)$values,'recurrence'=>$task->ownerId===$uid?$this->recurrences->findForTask($uid,$id):null,
             'timezone'=>$this->timezone];
+    }
+
+    /**
+     * Expose the stored rich HTML separately and return a clean readable
+     * Markdown/plain representation in `description` for round-trips.
+     *
+     * @return array<string,mixed>
+     */
+    private function taskPayload(TaskRecord $task): array
+    {
+        $html = $this->sanitizer->sanitize($task->description);
+        return [
+            'id' => $task->id,
+            'ownerId' => $task->ownerId,
+            'title' => $task->title,
+            'description' => $this->sanitizer->toMarkdown($html),
+            'descriptionHtml' => $html,
+            'deadline' => $task->deadline,
+            'scheduledAt' => $task->scheduledAt,
+            'statusId' => $task->statusId,
+            'typeId' => $task->typeId,
+            'priority' => $task->priority,
+            'customerId' => $task->customerId,
+            'projectId' => $task->projectId,
+            'assigneeUserId' => $task->assigneeUserId,
+            'createdAt' => $task->createdAt,
+            'updatedAt' => $task->updatedAt,
+        ];
     }
 
     /** @return array<string,mixed> */
@@ -739,7 +768,7 @@ final class McpTools
 
     private function description(string $value): string
     {
-        return $this->sanitizer->sanitize(nl2br(htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE|ENT_HTML5,'UTF-8'),false));
+        return $this->sanitizer->normalizeInput($value);
     }
 
     private function date(mixed $value): ?string

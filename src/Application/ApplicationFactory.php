@@ -174,6 +174,7 @@ final class ApplicationFactory
         $twig->getEnvironment()->addFunction(new TwigFunction('format_database_datetime', [$dateTimeFormatter, 'database']));
         $twig->getEnvironment()->addFunction(new TwigFunction('format_utc_datetime', [$dateTimeFormatter, 'utc']));
         $twig->getEnvironment()->addGlobal('locale', $translator->locale());
+        $twig->getEnvironment()->addGlobal('app_url', rtrim($appUrl, '/'));
         $versionPath = dirname(__DIR__, 2) . '/VERSION';
         $appVersion = is_file($versionPath) ? trim((string) file_get_contents($versionPath)) : 'dev';
         $twig->getEnvironment()->addGlobal('app_version', $appVersion !== '' ? $appVersion : 'dev');
@@ -350,7 +351,7 @@ final class ApplicationFactory
         $teamController = new TeamController($twig, $sessions, $teams, $projects, $tasks, $projectStatuses, $teamInvitations, $teamInvitationDelivery, $users, $translator);
         $teamInvitationController = new TeamInvitationController($twig, $sessions, $teamInvitations, $translator);
         $dashboardController = new DashboardController($twig, $sessions, $tasks, $statuses, $projects, $teams, $dashboardTips, $translator, new \Tms\Domain\Dashboard\DashboardLayoutRepository($db));
-        $taskController = new TaskController($twig, $sessions, $tasks, $eventPublisher, $checklists, $savedViews, $recurrences, $attachments, $statuses, $taskTypes, $customers, $projects, $projectStatuses, $projectCustomFields, $teams, $discussionReads, $customFields, $customValues, $customValueCodec, $taskListSorter, $translator, $descriptionSanitizer);
+        $taskController = new TaskController($twig, $sessions, $tasks, $eventPublisher, $checklists, $savedViews, $recurrences, $attachments, $statuses, $taskTypes, $customers, $projects, $projectStatuses, $projectCustomFields, $teams, $discussionReads, $discussions, $customFields, $customValues, $customValueCodec, $taskListSorter, $translator, $descriptionSanitizer);
         $taskDeleteController = new TaskDeleteController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage);
         $taskBulkController = new TaskBulkController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage, $translator, $statuses);
         $attachmentController = new AttachmentController($sessions, $tasks, $attachments, $attachmentPolicy, $attachmentStorage, $translator);
@@ -469,7 +470,7 @@ final class ApplicationFactory
         $mcpTokens = new \Tms\Domain\Mcp\McpTokenRepository($db, $oauth?->resource);
         $mcpReferenceTools = new McpReferenceTools($projects, $statuses, $projectStatuses, $taskTypes, $customers, $customFields, $projectCustomFields);
         $mcpCollaborationTools = new McpCollaborationTools($db, $teams, $teamInvitations, $users, $teamInvitationDelivery, $projects, $tasks, $discussions, $discussionReads, $eventPublisher, $descriptionSanitizer, $attachments, $projectAttachments, $attachmentPolicy, $attachmentStorage);
-        $mcpWorkspaceTools = new McpWorkspaceTools($projects, $tasks, $projectAttachments, $attachmentStorage, $eventPublisher, $savedViews, $savedViewQuery, $internalNotifications, $notificationSettings, $preferences, $userBootstrap, $appTimezone);
+        $mcpWorkspaceTools = new McpWorkspaceTools($projects, $tasks, $projectAttachments, $attachmentStorage, $eventPublisher, $savedViews, $savedViewQuery, $internalNotifications, $notificationSettings, $preferences, $userBootstrap, $appTimezone, $descriptionSanitizer);
         $mcpTools = new McpTools($tasks, $projects, $statuses, $projectStatuses, $checklists, $eventPublisher, $descriptionSanitizer, $appTimezone, $attachments, $attachmentStorage, $taskTypes, $customers, $teams, $customFields, $projectCustomFields, $customValues, $customValueCodec, $activity, $recurrences, $recurrenceSchedule, $preferences, $mcpReferenceTools, $mcpCollaborationTools, $mcpWorkspaceTools);
         $mcpController = new \Tms\Http\Controller\McpController($db, $mcpTokens, $mcpTools, $oauth);
         $app->map(['POST', 'GET', 'DELETE'], '/mcp', [$mcpController, 'handle']);
@@ -583,6 +584,7 @@ final class ApplicationFactory
         $app->get('/api/task-custom-fields', [$taskController, 'customFieldsFragment'])->add($requireAuth);
         $app->get('/api/task-assignees', [$taskController, 'assigneeOptionsJson'])->add($requireAuth);
         $app->post('/api/tasks/{id:[0-9]+}/quick-edit', [$taskController, 'quickUpdate'])->add($sanitizeTaskDescription)->add($requireAuth);
+        $app->get('/tasks/{id:[0-9]+}', [$taskController, 'show'])->add($requireAuth);
         $app->get('/tasks/{id:[0-9]+}/edit', [$taskController, 'edit'])->add($requireAuth);
         $app->get('/tasks/{id:[0-9]+}/history', [$activityController, 'task'])->add($requireAuth);
         $app->post('/tasks/{id:[0-9]+}/recurrence', [$recurrenceController, 'save'])->add($requireAuth);

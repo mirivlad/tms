@@ -160,7 +160,7 @@ final class NotificationRunner
         $text = $this->renderText($subject, $tasks);
         $html = $this->renderHtml($subject, $tasks);
         $contextLabel = count($tasks) === 1 ? $tasks[0]['title'] : $subject;
-        $targetUrl = $taskId !== null ? '/tasks/' . $taskId . '/edit' : '/tasks';
+        $targetUrl = $taskId !== null ? '/tasks/' . $taskId : '/tasks';
         $this->internal->create(
             userId: $settings->userId,
             actorUserId: null,
@@ -213,7 +213,7 @@ final class NotificationRunner
         }
         foreach ($tasks as $task) {
             $lines[] = '- ' . $task['title'] . ' — ' . $task['deadline'] . ' — '
-                . rtrim($this->appUrl, '/') . '/tasks/' . $task['id'] . '/edit';
+                . rtrim($this->appUrl, '/') . '/tasks/' . $task['id'];
         }
         return implode("\n", $lines);
     }
@@ -231,7 +231,7 @@ final class NotificationRunner
         }
         $html .= '<ul>';
         foreach ($tasks as $task) {
-            $url = rtrim($this->appUrl, '/') . '/tasks/' . $task['id'] . '/edit';
+            $url = rtrim($this->appUrl, '/') . '/tasks/' . $task['id'];
             $html .= '<li><a href="' . htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">'
                 . htmlspecialchars($task['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
                 . '</a> — ' . htmlspecialchars($task['deadline'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</li>';

@@ -89,6 +89,12 @@ printf '%s' "$response" | grep -q '"success":true'
 task_id=$(db "SELECT id FROM tasks WHERE created_by=$member_id AND project_id=$project_id AND title='Member shared task' LIMIT 1")
 test -n "$task_id"
 
+# Team task card is available to the current member and shows task details.
+curl --fail --silent --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$task_id" > /tmp/tp-member-card.html
+grep -q 'data-task-view' /tmp/tp-member-card.html
+grep -q 'Member shared task' /tmp/tp-member-card.html
+grep -q 'id="discussion"' /tmp/tp-member-card.html
+
 # Team task form hides personal account metadata.
 curl --fail --silent --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$task_id/edit" > /tmp/tp-member-task.html
 task_csrf=$(csrf_from /tmp/tp-member-task.html)
@@ -151,7 +157,9 @@ test "$(db "SELECT assignee_user_id IS NULL FROM tasks WHERE id=$task_id")" = "1
 
 code=$(curl --silent -o /tmp/tp-member-no-project.txt -w '%{http_code}'   --cookie "$MEMBER_COOKIES" "$BASE_URL/projects/$project_id")
 test "$code" = "404"
-code=$(curl --silent -o /tmp/tp-member-no-task.txt -w '%{http_code}'   --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$task_id/edit")
+code=$(curl --silent -o /tmp/tp-member-no-task.txt -w '%{http_code}'   --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$task_id")
+test "$code" = "404"
+code=$(curl --silent -o /tmp/tp-member-no-task-edit.txt -w '%{http_code}'   --cookie "$MEMBER_COOKIES" "$BASE_URL/tasks/$task_id/edit")
 test "$code" = "404"
 
 # Lead still sees and can remove the member-authored task and physical attachment.
