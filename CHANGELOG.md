@@ -2,6 +2,21 @@
 
 All notable changes to TMS are documented here. Complete release artifacts and previous notes are available on the [GitHub Releases](https://github.com/mirivlad/tms/releases) page.
 
+## 0.8.1 — 2026-12-30
+
+### Changed
+
+- Task card layout at `/tasks/{id}`: the header remains full width, the description, checklist and attachments are in the left column with task details on the right (~70/30) aligned to the top without artificial stretching, and the discussion is a full-width block below both columns. On mobile the card uses a single column in the order description, details, checklist, attachments, discussion without horizontal scrolling for long URLs or lines.
+
+### Security
+
+- Refreshed locked patch versions of `league/html-to-markdown` (5.2.10) and `phpmailer/phpmailer` (7.5.2) for current security advisories.
+
+### Upgrade notes
+
+- No database migration is required. Existing projects, tasks, descriptions, discussions and attachments are preserved.
+- Update all TMS application and worker services together. When pinning the stable image, use `ghcr.io/mirivlad/tms:v0.8.1`.
+
 ## 0.8.0 — 2026-12-29
 
 ### Added
