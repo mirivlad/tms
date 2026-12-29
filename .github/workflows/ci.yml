@@ -53,8 +53,6 @@ jobs:
         run: python3 -m unittest discover -s tests/policy -p 'test_*.py' -v
 
       - name: Scan final image
-        env:
-          KEV_FILE: /tmp/tms-kev-catalog.json
         run: bash tools/check_image_security.sh tms-image:ci linux/amd64
 
   documentation:

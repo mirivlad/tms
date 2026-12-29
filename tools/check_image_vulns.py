@@ -7,6 +7,10 @@ It fails on:
     a non-empty FixedVersion), even if a CVE is listed in the exception file;
   * any CISA KEV vulnerability of any severity, even if previously excluded.
 
+KEV catalogs are validated strictly: required metadata, a positive integer
+count matching the vulnerabilities list, unique well-formed CVE IDs, and no
+empty or malformed entries. Any validation or download failure is fail-closed.
+
 The exception check keeps exceptions targeted (package PURLs/CVE for
 vulnerabilities, paths for misconfigurations), evidence-backed and time-limited.
 """
@@ -166,13 +170,34 @@ def validate_exceptions(path: str | Path, today: dt.date | None = None) -> tuple
 
 def load_kev_ids(path: str | Path) -> set[str]:
     data = load_json(path)
-    if not isinstance(data, dict) or not isinstance(data.get("vulnerabilities"), list):
-        raise ValueError("KEV catalog must be CISA JSON with a vulnerabilities list")
-    return {
-        str(item.get("cveID", "")).upper()
-        for item in data["vulnerabilities"]
-        if item.get("cveID")
-    }
+    if not isinstance(data, dict):
+        raise ValueError("KEV catalog root must be a JSON object")
+    for field in ("title", "catalogVersion", "dateReleased"):
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"KEV catalog has missing or invalid {field}")
+    count = data.get("count")
+    if type(count) is not int or count <= 0:
+        raise ValueError(f"KEV catalog count must be a positive integer, got {count!r}")
+    vulnerabilities = data.get("vulnerabilities")
+    if not isinstance(vulnerabilities, list) or not vulnerabilities:
+        raise ValueError("KEV catalog vulnerabilities must be a non-empty list")
+    if len(vulnerabilities) != count:
+        raise ValueError(
+            f"KEV catalog count mismatch: count={count}, vulnerabilities={len(vulnerabilities)}"
+        )
+    ids: set[str] = set()
+    for index, item in enumerate(vulnerabilities):
+        if not isinstance(item, dict):
+            raise ValueError(f"KEV entry {index} must be an object")
+        cve_id = item.get("cveID")
+        if not isinstance(cve_id, str) or not re.fullmatch(r"CVE-\d{4}-\d+", cve_id):
+            raise ValueError(f"KEV entry {index} has invalid cveID {cve_id!r}")
+        key = cve_id.upper()
+        if key in ids:
+            raise ValueError(f"KEV catalog contains duplicate cveID {cve_id}")
+        ids.add(key)
+    return ids
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -182,8 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exceptions", help="targeted .trivyignore.yaml manifest path")
     parser.add_argument("--today", default=dt.date.today().isoformat(), help="override date for tests")
     args = parser.parse_args(argv)
-    if not args.report and not args.exceptions:
-        parser.error("provide --report/--kev or --exceptions")
+    if not args.report and not args.exceptions and not args.kev:
+        parser.error("provide --report/--kev, --kev, or --exceptions")
 
     failures: list[str] = []
     if args.exceptions:
@@ -198,12 +223,19 @@ def main(argv: list[str] | None = None) -> int:
             f"{exc_stats['vulnerability_entries']} vulnerability entries, "
             f"{exc_stats['misconfiguration_entries']} misconfiguration entries"
         )
+    kev_ids: set[str] | None = None
+    if args.kev:
+        try:
+            kev_ids = load_kev_ids(args.kev)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"KEV catalog error: {exc}", file=sys.stderr)
+            return 2
+        print(f"KEV catalog valid: {len(kev_ids)} unique CVEs")
     if args.report:
-        if not args.kev:
+        if not args.kev or kev_ids is None:
             parser.error("--report requires --kev")
         try:
             report = load_json(args.report)
-            kev_ids = load_kev_ids(args.kev)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"policy check error: {exc}", file=sys.stderr)
             return 2

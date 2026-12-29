@@ -4,18 +4,17 @@ set -euo pipefail
 image="${1:?usage: check_image_security.sh IMAGE [PLATFORMS]}"
 platforms="${2:-linux/amd64}"
 image_src="${TRIVY_IMAGE_SRC:-docker}"
-kev_file="${KEV_FILE:-/tmp/tms-kev-catalog.json}"
-
-if [ ! -s "$kev_file" ]; then
-    curl -fsSL --retry 3 \
-        https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json \
-        -o "$kev_file"
-fi
+kev_url="${KEV_URL:-https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json}"
 
 python3 tools/check_image_vulns.py --exceptions .trivyignore.yaml
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
+kev_file="$workdir/kev.json"
+
+echo "==> Downloading current CISA KEV catalog"
+curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 "$kev_url" -o "$kev_file"
+python3 tools/check_image_vulns.py --kev "$kev_file"
 
 for platform in $platforms; do
     safe_platform="${platform//\//-}"
@@ -26,6 +25,7 @@ for platform in $platforms; do
         --image-src "$image_src" \
         --platform "$platform" \
         --scanners vuln \
+        --ignorefile "" \
         --skip-check-update \
         --skip-version-check \
         --disable-telemetry \

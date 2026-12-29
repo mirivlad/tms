@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -137,7 +138,16 @@ class ImagePolicyTests(unittest.TestCase):
             tmp_path = Path(tmp)
             kev_path = tmp_path / "kev.json"
             kev_path.write_text(
-                json.dumps({"vulnerabilities": [{"cveID": "CVE-2026-6653"}]}), encoding="utf-8"
+                json.dumps(
+                    {
+                        "title": "CISA Catalog of Known Exploited Vulnerabilities",
+                        "catalogVersion": "2026.12.29",
+                        "dateReleased": "2026-12-29T17:48:43.0698Z",
+                        "count": 1,
+                        "vulnerabilities": [{"cveID": "CVE-2026-6653"}],
+                    }
+                ),
+                encoding="utf-8",
             )
             report_path = tmp_path / "report.json"
             report_path.write_text(
@@ -182,6 +192,183 @@ class ImagePolicyTests(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("expired", result.stderr + result.stdout)
+
+    def kev_catalog(self, cves=("CVE-2026-6653",)):
+        return {
+            "title": "CISA Catalog of Known Exploited Vulnerabilities",
+            "catalogVersion": "2026.12.29",
+            "dateReleased": "2026-12-29T17:48:43.0698Z",
+            "count": len(cves),
+            "vulnerabilities": [{"cveID": cve} for cve in cves],
+        }
+
+    def test_kev_catalog_structure_and_count_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kev.json"
+            path.write_text(json.dumps(self.kev_catalog(("CVE-2026-6653", "CVE-2024-0001"))), encoding="utf-8")
+            self.assertEqual(policy.load_kev_ids(path), {"CVE-2026-6653", "CVE-2024-0001"})
+
+            invalid_cases = {
+                "root_list": [],
+                "missing_title": {k: v for k, v in self.kev_catalog().items() if k != "title"},
+                "missing_version": {k: v for k, v in self.kev_catalog().items() if k != "catalogVersion"},
+                "missing_date": {k: v for k, v in self.kev_catalog().items() if k != "dateReleased"},
+                "bool_count": {**self.kev_catalog(), "count": True},
+                "str_count": {**self.kev_catalog(), "count": "1"},
+                "zero_count": {**self.kev_catalog(), "count": 0, "vulnerabilities": []},
+                "count_mismatch": {**self.kev_catalog(), "count": 2},
+                "empty_list": {**self.kev_catalog(), "count": 1, "vulnerabilities": []},
+                "bad_entry": {**self.kev_catalog(), "vulnerabilities": [{"cveID": "NOT-A-CVE"}]},
+                "duplicate": {
+                    **self.kev_catalog(),
+                    "count": 2,
+                    "vulnerabilities": [{"cveID": "CVE-2026-6653"}, {"cveID": "CVE-2026-6653"}],
+                },
+            }
+            for name, payload in invalid_cases.items():
+                with self.subTest(case=name):
+                    path.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        policy.load_kev_ids(path)
+
+            path.write_text("", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                policy.load_kev_ids(path)
+            path.write_text("{broken", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                policy.load_kev_ids(path)
+
+    def write_stub_scripts(self, bin_dir):
+        bin_dir.mkdir()
+        curl = bin_dir / "curl"
+        curl.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "args = sys.argv[1:]\n"
+            "with open(os.environ['STUB_CURL_LOG'], 'a', encoding='utf-8') as handle:\n"
+            "    handle.write(' '.join(args) + '\\n')\n"
+            "mode = os.environ.get('STUB_CURL_MODE', 'valid')\n"
+            "if mode == 'fail':\n"
+            "    sys.exit(22)\n"
+            "out = args[args.index('-o') + 1]\n"
+            "catalog = {'title': 'CISA', 'catalogVersion': '2026.12.29',\n"
+            "           'dateReleased': '2026-12-29T17:48:43Z', 'count': 1,\n"
+            "           'vulnerabilities': [{'cveID': 'CVE-2026-6653'}]}\n"
+            "if mode == 'empty':\n"
+            "    open(out, 'w', encoding='utf-8').close()\n"
+            "elif mode == 'badjson':\n"
+            "    open(out, 'w', encoding='utf-8').write('{broken')\n"
+            "elif mode == 'badcount':\n"
+            "    catalog['count'] = 2\n"
+            "    open(out, 'w', encoding='utf-8').write(json.dumps(catalog))\n"
+            "elif mode == 'badid':\n"
+            "    catalog['vulnerabilities'][0]['cveID'] = 'NOT-A-CVE'\n"
+            "    open(out, 'w', encoding='utf-8').write(json.dumps(catalog))\n"
+            "else:\n"
+            "    open(out, 'w', encoding='utf-8').write(json.dumps(catalog))\n",
+            encoding="utf-8",
+        )
+        curl.chmod(0o755)
+        trivy = bin_dir / "trivy"
+        trivy.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "args = sys.argv[1:]\n"
+            "with open(os.environ['STUB_TRIVY_LOG'], 'a', encoding='utf-8') as handle:\n"
+            "    handle.write(json.dumps(args) + '\\n')\n"
+            "with open(os.environ['STUB_TRIVY_MARKER'], 'a', encoding='utf-8') as handle:\n"
+            "    handle.write('called\\n')\n"
+            "if '--output' in args:\n"
+            "    out = args[args.index('--output') + 1]\n"
+            "    open(out, 'w', encoding='utf-8').write('{\"Results\": []}')\n"
+            "sys.exit(0)\n",
+            encoding="utf-8",
+        )
+        trivy.chmod(0o755)
+
+    def test_wrapper_downloads_kev_every_run_and_raw_scan_disables_ignore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            self.write_stub_scripts(tmp_path / "bin")
+            curl_log = tmp_path / "curl.log"
+            trivy_log = tmp_path / "trivy.log"
+            marker = tmp_path / "trivy.marker"
+            env = os.environ.copy()
+            env.update(
+                {
+                    "PATH": f"{tmp_path / 'bin'}:{env['PATH']}",
+                    "KEV_URL": "https://example.invalid/kev.json",
+                    "STUB_CURL_LOG": str(curl_log),
+                    "STUB_TRIVY_LOG": str(trivy_log),
+                    "STUB_TRIVY_MARKER": str(marker),
+                }
+            )
+            for _ in range(2):
+                result = subprocess.run(
+                    ["bash", str(ROOT / "tools/check_image_security.sh"), "dummy-image"],
+                    cwd=ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(curl_log.read_text(encoding="utf-8").splitlines()), 2)
+            calls = [json.loads(line) for line in trivy_log.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(calls), 4)
+            for raw_call in (calls[0], calls[2]):
+                ignore_index = raw_call.index("--ignorefile")
+                self.assertEqual(raw_call[ignore_index + 1], "")
+                self.assertNotIn(".trivyignore.yaml", raw_call)
+            for accepted_call in (calls[1], calls[3]):
+                ignore_index = accepted_call.index("--ignorefile")
+                self.assertEqual(accepted_call[ignore_index + 1], ".trivyignore.yaml")
+
+    def test_wrapper_fails_closed_on_kev_download_or_catalog_errors(self):
+        for mode in ("fail", "empty", "badjson", "badcount", "badid"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                self.write_stub_scripts(tmp_path / "bin")
+                marker = tmp_path / "trivy.marker"
+                env = os.environ.copy()
+                env.update(
+                    {
+                        "PATH": f"{tmp_path / 'bin'}:{env['PATH']}",
+                        "KEV_URL": "https://example.invalid/kev.json",
+                        "STUB_CURL_LOG": str(tmp_path / "curl.log"),
+                        "STUB_CURL_MODE": mode,
+                        "STUB_TRIVY_LOG": str(tmp_path / "trivy.log"),
+                        "STUB_TRIVY_MARKER": str(marker),
+                    }
+                )
+                result = subprocess.run(
+                    ["bash", str(ROOT / "tools/check_image_security.sh"), "dummy-image"],
+                    cwd=ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(marker.exists(), f"trivy must not run for KEV mode {mode}")
+
+    def test_kev_cli_validates_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kev.json"
+            path.write_text(json.dumps(self.kev_catalog()), encoding="utf-8")
+            valid = subprocess.run(
+                [sys.executable, str(ROOT / "tools/check_image_vulns.py"), "--kev", str(path)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(valid.returncode, 0, valid.stderr)
+            self.assertIn("KEV catalog valid: 1", valid.stdout)
+            path.write_text(json.dumps({**self.kev_catalog(), "count": 3}), encoding="utf-8")
+            invalid = subprocess.run(
+                [sys.executable, str(ROOT / "tools/check_image_vulns.py"), "--kev", str(path)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn("count mismatch", invalid.stderr)
 
     def test_publish_workflows_scan_digest_before_tag_promotion(self):
         for name in ("edge-image.yml", "preview-release.yml"):

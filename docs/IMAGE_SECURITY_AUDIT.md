@@ -8,7 +8,7 @@ This audit covers the TMS application image built from this repository and the M
 | --- | --- |
 | Scanner | Trivy 0.77.0 |
 | Vulnerability DB | 2026-12-29T13:11:29Z |
-| CISA KEV catalog | 2026-12-29, 1874 entries |
+| CISA KEV catalog | downloaded fresh on every policy check; audit snapshot 2026-12-29, 1874 entries (validated structure and count) |
 | PHP advisories checked | php.net ChangeLog PHP 8.3.37 and 8.3.38 security releases (GHSA/CVE entries) |
 | Debian advisories checked | `https://security-tracker.debian.org/tracker/<CVE>` for every remaining HIGH/CRITICAL CVE |
 
@@ -22,7 +22,7 @@ All before/after counts below are raw Trivy reports produced **without** any ign
 | Runtime OS / PHP / Apache | Debian 12.15 / PHP 8.3.36 / Apache 2.4.68 | Debian 13.8 / PHP 8.3.38 / Apache 2.4.72 |
 | Installed dpkg packages | 187 | 131 |
 | Build toolchain in runtime | yes (`gcc`, `make`, `libc6-dev`, `linux-libc-dev`, etc.) | no |
-| Image ID | `sha256:1ae5377343f48a996cc0a6cb1edae602f7161a7d32457078cb46863cd0af5097` | `sha256:9b2a579359894484352e1036e8ea733423af975a6caf335a8a28d0fa792ec7a4` |
+| Image ID | `sha256:1ae5377343f48a996cc0a6cb1edae602f7161a7d32457078cb46863cd0af5097` | `sha256:9b278ba93d52cca3a75b3a11f4b8495ef107f33f8b4aa39c78f84c00a7afe652` |
 | Total vulnerabilities | 5829 | 522 |
 | CRITICAL / HIGH / MEDIUM / LOW / UNKNOWN | 16 / 696 / 3465 / 1607 / 45 | 1 / 83 / 187 / 208 / 43 |
 | HIGH/CRITICAL status: fixed | 437 (11 CRITICAL, 426 HIGH) | 0 |
@@ -77,20 +77,28 @@ All remaining 84 HIGH/CRITICAL findings (33 unique CVEs) are either `affected` (
 
 Reachability notes per group are in `.trivyignore.yaml` (for example, `linux-libc-dev` and build headers were removed entirely rather than excepted; `libsqlite3-0` is only a transitive base dependency while TMS runs on MariaDB; Kerberos is not configured; util-linux mount helpers are not invoked). The two Dockerfile misconfigurations are also path-scoped in the same manifest with rationale and expiry.
 
-## MariaDB deployment image
+## MariaDB deployment image comparison
 
-`compose.yaml` and `compose.portainer.yaml` use `mariadb:11.4`, which resolved at audit time to:
+Deployment templates currently use `mariadb:11.4` in `compose.yaml` and `compose.portainer.yaml`. Official supported LTS images were pulled with `--pull` and scanned with Trivy 0.77.0 without any exceptions on both deployment architectures (`linux/amd64`, `linux/arm64`); all three LTS lines currently resolve to Ubuntu 24.04.5 with `gosu 1.20 (go1.24.6)`:
 
-- Image: `mariadb:11.4.14` (`11.4.14-MariaDB-ubu2404`, Ubuntu 24.04.5, `gosu 1.20 (go1.24.6)`), digest `sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0`, image ID `sha256:db5bdb1c703d42e53c6e6310e961281627d93a94df5e6dd4f72da66bf3480191`.
-- Raw Trivy report (no exceptions): 188 findings (1 CRITICAL, 31 HIGH, 145 MEDIUM, 11 LOW); all 32 HIGH/CRITICAL are `fixed` in newer distro/gosu builds (Ubuntu `shadow-utils` `login`/`passwd`: 2 HIGH; bundled `gosu` Go stdlib: 1 CRITICAL + 29 HIGH). KEV matches: 0.
-- The `11.4` Hub tag is already the newest 11.4 LTS build (2026-12-16); `11.4.14-ubi9` is worse (516 findings, 39 fixed HIGH/CRITICAL + 4 affected), and `lts-ubi10` requires x86-64-v3 and failed to start on the audit host CPU. Switching to a custom-built or different-family database image would require a separate deployment/DB migration and publication track, so the deployment image was **not** changed; this is recorded as residual upstream risk and should be revisited when MariaDB publishes a refreshed 11.4 image.
+| LTS line | Image / version | Index digest | amd64 / arm64 child digests | Raw findings (amd64 and arm64) | Fixable HIGH/CRITICAL | KEV (all severities) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 11.4 | `mariadb:11.4.14` (`11.4.14-MariaDB-ubu2404`) | `sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0` | `2d8656065c956480df99c4ffb304ecf7e351195bff5b46ab8aefaad644dd36dd` / `3781fd5fc2ae4e93f0a03491094acd7ea38c85c271b4b63e1ec84ba02b96e8d6` | 188 (1 CRITICAL, 31 HIGH, 145 MEDIUM, 11 LOW) | 32 (31 unique CVEs) | 0 |
+| 11.8 | `mariadb:11.8.10` (`11.8.10-MariaDB-ubu2404`) | `sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8` | `8ae188b3e7aef0a748fdaa35dbb6274e3c5ebbc0b21a33aca97077f8d52143a5` / `0ad47d14fbe528d07a77a1f46b0aeb5400bf14f160982b25c3eb08a98eaae351` | 188 (1 CRITICAL, 31 HIGH, 145 MEDIUM, 11 LOW) | 32 (31 unique CVEs) | 0 |
+| 12.3 (`lts`/`lts-noble`/`12.3.4`) | `mariadb:12.3.4` (`12.3.4-MariaDB-ubu2404`) | `sha256:b34e1f2b9d369e43e98f3345357ad009bbbe05ccba97c83f1ee616b6f614d021` | `535cf0cf5ce7a526af8f544d8ec92f75c4ca349e40fa9ef6a3d69cee7d7c098c` / `37b3a652ee5a5eaa75704c1f738099692827877a8c79059aeb8e0abb38871565` | 188 (1 CRITICAL, 31 HIGH, 145 MEDIUM, 11 LOW) | 32 (31 unique CVEs) | 0 |
+
+- The fixable HIGH/CRITICAL set is identical across 11.4.14, 11.8.10 and 12.3.4: Ubuntu `shadow-utils` `login`/`passwd` (2 HIGH) and bundled `gosu` Go stdlib (1 CRITICAL + 29 HIGH, 30 unique CVEs).
+- Manifest architectures for all three: `linux/amd64`, `linux/arm64`, `linux/ppc64le`, `linux/s390x` (plus attestation manifests), covering the deployment architectures.
+- The host CPU (`Intel Core i3-2120`, no x86-64-v3) runs the Noble-based images, while `lts-ubi10` fails with `CPU does not support x86-64-v3`; the previously checked `11.4.14-ubi9` variant was worse (516 findings, 39 fixable HIGH/CRITICAL + 4 affected).
+- **Decision:** no newer official LTS image removes any fixable CVE (they are byte-identical in security findings), so changing the MariaDB major version would add upgrade risk with zero security benefit. The deployment remains `mariadb:11.4` (resolves to 11.4.14, digest above); no database upgrade was performed and no production DB was touched. Residual upstream image risk remains tracked; revisiting the image is warranted only when upstream rebuilds with fixed shadow-utils/gosu, or as a separate deployment-image update with full upgrade/rollback testing.
 
 ## Policy tests and publication gate
 
-- Unit tests: `python3 -m unittest discover -s tests/policy -p 'test_*.py' -v` — 8 tests OK. They cover fixable HIGH/CRITICAL rejection even for previously excepted CVEs, KEV rejection at any severity, exception schema/evidence/expiry validation, CLI failure on fixed findings/expired exceptions, promotion command not executing after a policy failure, and publish workflows scanning the digest before tag promotion.
+- Unit tests: `python3 -m unittest discover -s tests/policy -p 'test_*.py' -v` — 12 tests OK. They cover fixable HIGH/CRITICAL rejection even for previously excepted CVEs, KEV rejection at any severity, KEV structure/count validation, fresh download on every wrapper run with fail-closed behavior for download/empty/malformed/count-mismatch catalogs, explicit `--ignorefile ""` on the raw scan, exception schema/evidence/expiry validation, CLI failure on fixed findings/expired exceptions, promotion command not executing after a policy failure, and publish workflows scanning the digest before tag promotion.
 - Real Trivy expiry test: a temporary copy of `.trivyignore.yaml` with `expired_at: 2026-12-29` produced exit code 1 and 84 unsuppressed HIGH/CRITICAL findings.
 - Real package-scope test: changing `CVE-2026-6653`'s PURL away from `libxml2` produced exit code 1 and reported `CVE-2026-6653` CRITICAL in `libxml2`.
 - Appearance-of-fix test against the raw before report: `tools/check_image_vulns.py` exited 1 and blocked all 437 fixable HIGH/CRITICAL findings (11 CRITICAL, 426 HIGH); the reviewed final report has 0 fixable HIGH/CRITICAL and 0 KEV.
+- Raw scans run with an explicit empty `--ignorefile ""` and no `.trivyignore.yaml`; the raw report still contained all 522 findings (84 HIGH/CRITICAL) on the final image, proving ignore was not applied. The CISA KEV catalog is downloaded into a fresh temporary directory on every run (wrapper test: two runs produced two downloads), validated (metadata, positive `count` matching list length, unique valid CVE IDs), and any failure exits before any scan starts. Real wrapper run downloaded the current catalog (1874 entries) and passed; real empty/missing catalog URLs exited nonzero before Trivy ran.
 - Publication workflows (`edge-image.yml`, `preview-release.yml`) now build once with `pull: true` (`--pull`), push by digest (`push-by-digest=true,name-canonical=true,push=true`), scan that exact digest for both `linux/amd64` and `linux/arm64` with `tools/check_image_security.sh`, and only then promote tags with `docker buildx imagetools create`; they never rebuild after the scan. `release-config.yml` enforces this order and rejects direct tag pushes in the build step. A failed scan therefore prevents tag promotion and release creation.
 
 ## Residual risks and review date
