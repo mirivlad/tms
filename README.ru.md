@@ -4,10 +4,10 @@
 
 TMS — лёгкая self-hosted система управления задачами для тех, кто хочет хранить задачи и данные на собственной инфраструктуре.
 
-> **Текущий стабильный релиз:** `v0.7.0`
+> **Текущий стабильный релиз:** `v0.8.0`
 
 ```text
-ghcr.io/mirivlad/tms:v0.7.0
+ghcr.io/mirivlad/tms:v0.8.0
 ```
 
 Тег `latest` указывает на последний стабильный релиз. Для воспроизводимой установки рекомендуется фиксировать конкретную версию. Проверенные CI сборки из `main` публикуются как `edge` и неизменяемые теги `sha-<commit>`.
@@ -17,7 +17,7 @@ ghcr.io/mirivlad/tms:v0.7.0
 - несколько изолированных пользователей;
 - список задач, Kanban-доска и календарь;
 - плотный адаптивный рабочий интерфейс для desktop, tablet и mobile;
-- быстрое создание задач, форматированное описание и вложения;
+- быстрое создание задач, форматированное описание, постоянные карточки задач со встроенными обсуждениями и вложения;
 - статусы, типы задач, заказчики и типизированные пользовательские поля;
 - личные и командные проекты с файлами, собственными статусами задач и пользовательскими полями;
 - команды с ролями lead/member, приглашениями и назначением ответственных;
@@ -61,12 +61,12 @@ ghcr.io/mirivlad/tms:v0.7.0
 
 | Руководство | HTML | PDF |
 | --- | --- | --- |
-| Руководство пользователя — Русский | [Открыть HTML](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-user-handbook-ru.html) | [Скачать PDF](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-user-handbook-ru.pdf) |
-| Руководство пользователя — English | [Open HTML](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-user-handbook-en.html) | [Download PDF](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-user-handbook-en.pdf) |
-| Руководство администратора — Русский | [Открыть HTML](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-admin-handbook-ru.html) | [Скачать PDF](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-admin-handbook-ru.pdf) |
-| Руководство администратора — English | [Open HTML](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-admin-handbook-en.html) | [Download PDF](https://github.com/mirivlad/tms/releases/download/v0.7.0/tms-admin-handbook-en.pdf) |
+| Руководство пользователя — Русский | [Открыть HTML](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-user-handbook-ru.html) | [Скачать PDF](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-user-handbook-ru.pdf) |
+| Руководство пользователя — English | [Open HTML](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-user-handbook-en.html) | [Download PDF](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-user-handbook-en.pdf) |
+| Руководство администратора — Русский | [Открыть HTML](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-admin-handbook-ru.html) | [Скачать PDF](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-admin-handbook-ru.pdf) |
+| Руководство администратора — English | [Open HTML](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-admin-handbook-en.html) | [Download PDF](https://github.com/mirivlad/tms/releases/download/v0.8.0/tms-admin-handbook-en.pdf) |
 
-[Открыть релиз v0.7.0](https://github.com/mirivlad/tms/releases/tag/v0.7.0) с описанием изменений и всеми вложениями.
+[Открыть релиз v0.8.0](https://github.com/mirivlad/tms/releases/tag/v0.8.0) с описанием изменений и всеми вложениями.
 
 ## Быстрый запуск готового образа
 

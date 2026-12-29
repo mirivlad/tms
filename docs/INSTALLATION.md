@@ -97,7 +97,7 @@ Set `APP_URL` to the public browser URL, not the Docker service name.
 
 Create a Stack from `compose.portainer.yaml` or paste its contents. Define `APP_URL`, `APP_TIMEZONE`, `APP_LOCALE`, `DB_PASS`, `SESSION_SECURE` and optionally `TMS_PORT` in the Stack environment.
 
-The file is pinned to `ghcr.io/mirivlad/tms:v0.7.0`. Set `TMS_IMAGE` only when you deliberately want another version, `latest`, `edge`, or an immutable `sha-*` build.
+The file is pinned to `ghcr.io/mirivlad/tms:v0.8.0`. Set `TMS_IMAGE` only when you deliberately want another version, `latest`, `edge`, or an immutable `sha-*` build.
 
 After deployment, open the `app` container console and run `php bin/create-admin.php ...` for the first account.
 
@@ -142,6 +142,10 @@ Application rollback is done by restoring the previous image tag. Database migra
 ## Native installation
 
 Native development is supported, but Docker/Apache is the reference runtime. Run `php bin/recurring.php` and `php bin/notify.php` on the same short schedule (for example once per minute) using cron or a systemd timer. Run `php bin/webhooks.php` on a short schedule when outbound webhooks are configured. Run `php bin/telegram-poll.php` as a supervised long-lived process when Long polling is selected. Run only one Telegram polling worker and one webhook worker per database; recurrence generation itself is transactionally locked and safe across scheduler retries.
+
+### Minor release 0.8.0
+
+This feature release adds the permanent task card at `/tasks/{id}` with task attributes, checklist, attachments, inline comments and permanent-link copy, while all ordinary task links open the card and saving or cancelling editing returns to it. Task descriptions now use mature CommonMark and HTML-to-Markdown libraries behind a separate sanitizer, with an explicit format contract for UI, REST and MCP and lossless round-trip for paragraphs, nested lists, links, code and underline formatting. Existing descriptions are normalized on read/edit without a database migration. Use `ghcr.io/mirivlad/tms:v0.8.0` when pinning the stable image; update all TMS application and worker services together.
 
 ### Minor release 0.7.0
 

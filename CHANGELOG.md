@@ -2,6 +2,26 @@
 
 All notable changes to TMS are documented here. Complete release artifacts and previous notes are available on the [GitHub Releases](https://github.com/mirivlad/tms/releases) page.
 
+## 0.8.0 — 2026-12-29
+
+### Added
+
+- Permanent task card at `/tasks/{id}` with task number, title, formatted description, status, priority, project, assignee, dates, custom fields, checklist, attachments, recurrence summary and inline task discussions. Ordinary task links now open the card; `/tasks/{id}/edit` remains the explicit edit action, saving or cancelling returns to the card, and the permanent link can be copied for integrations.
+- Task card comments reuse the existing discussion subsystem with replies, editing and deletion directly on the card under the existing permissions.
+- Explicit description format contract: UI rich forms use HTML, quick-add uses literal text, REST exposes plain-text `description` plus sanitized `description_html` with optional `description_format` on quick-edit, and MCP uses CommonMark Markdown by default with optional `description_format` (`markdown`/`html`/`text`) and returns `descriptionFormat`, `description` and `descriptionHtml`.
+
+### Changed
+
+- Task descriptions now use `league/commonmark` and `league/html-to-markdown` for format conversion, while `TaskDescriptionSanitizer` remains a separate HTML-only sanitization boundary. Paragraphs, nested lists, links with balanced parentheses, fenced code containing HTML, inline code, special characters and underlined text survive repeated UI, REST and MCP edits without tag accumulation or double escaping.
+- Legacy descriptions, including mixed `<br>` and newline markup, are normalized on read and edit without a bulk database migration or content loss; XSS sanitization remains enforced after every conversion.
+- Task notifications and discussion mentions now target the permanent task card.
+- Optional Composer dependencies for Markdown/HTML conversion are included in the published image and source installations.
+
+### Upgrade notes
+
+- No database migration is required. Existing projects, tasks, descriptions, discussions and attachments are preserved.
+- Update all TMS application and worker services together. When pinning the stable image, use `ghcr.io/mirivlad/tms:v0.8.0`.
+
 ## 0.7.0 — 2026-12-29
 
 ### Added
