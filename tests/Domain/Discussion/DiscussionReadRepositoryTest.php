@@ -109,6 +109,36 @@ final class DiscussionReadRepositoryTest extends TestCase
         )->fetchColumn());
     }
 
+    public function testPersonalStatsStayWithOriginalOwnerAcrossTeamAndAnotherOwner(): void
+    {
+        $this->discussions->createForProject(4, 20, '<p>A project note</p>');
+        $this->discussions->createForTask(4, 200, '<p>A task note</p>');
+        $this->discussions->createForTask(4, 300, '<p>A standalone note</p>');
+        self::assertSame(['count' => 2, 'unread' => 0], $this->reads->statsForProjects(4, [20])[20]);
+        self::assertSame(['count' => 1, 'unread' => 0], $this->reads->statsForTasks(4, [200])[200]);
+
+        // A personal -> team -> B personal.
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+        $this->db->exec('UPDATE projects SET owner_user_id = 5, owner_team_id = NULL WHERE id = 20');
+        self::assertSame(['count' => 0, 'unread' => 0], $this->reads->statsForProjects(5, [20])[20]);
+        self::assertSame(['count' => 0, 'unread' => 0], $this->reads->statsForTasks(5, [200])[200]);
+        self::assertSame(['count' => 0, 'unread' => 0], $this->reads->statsForTasks(5, [300])[300]);
+        self::assertSame(['count' => 0, 'unread' => 0], $this->reads->statsForProjects(4, [20])[20]);
+
+        $this->discussions->createForProject(5, 20, '<p>B project note</p>');
+        $this->discussions->createForTask(5, 200, '<p>B task note</p>');
+        self::assertSame(['count' => 2, 'unread' => 0], $this->reads->statsForProjects(5, [20])[20]);
+        self::assertSame(['count' => 1, 'unread' => 0], $this->reads->statsForTasks(5, [200])[200]);
+
+        // Back through the team to original owner A.
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+        $this->db->exec('UPDATE projects SET owner_user_id = 4, owner_team_id = NULL WHERE id = 20');
+        self::assertSame(['count' => 2, 'unread' => 0], $this->reads->statsForProjects(4, [20])[20]);
+        self::assertSame(['count' => 1, 'unread' => 0], $this->reads->statsForTasks(4, [200])[200]);
+        self::assertSame(['count' => 0, 'unread' => 0], $this->reads->statsForProjects(5, [20])[20]);
+        self::assertSame(['count' => 0, 'unread' => 0], $this->reads->statsForTasks(5, [200])[200]);
+    }
+
     public function testTeamStatsStillRequireMembership(): void
     {
         $this->discussions->createForProject(1, 10, '<p>Team root</p>');

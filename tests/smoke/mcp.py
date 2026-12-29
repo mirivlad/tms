@@ -549,6 +549,66 @@ if os.environ.get("MCP_TEST_USER") and os.environ.get("MCP_FOREIGN_USER"):
     assert call("leave_team",leave,deletion_token)["replayed"]
     call("get_team",{"team_id":life},error=True)
     assert call("get_team",{"team_id":life},foreign)["team"]["currentUserRole"]=="lead"
+
+    # Personal history follows its original owner through a team and another personal owner.
+    review_team=call("create_team",{"name":"Personal scope review team","description":"Ownership review","request_key":"personal-scope-team"})["team_id"]
+    review_invite={"team_id":review_team,"identifier":os.environ["MCP_FOREIGN_USER"],"confirmed":True,"request_key":"personal-scope-invite"}
+    review_invitation=call("invite_team_member",review_invite)["invitation_id"]
+    call("respond_to_invitation",{"invitation_id":review_invitation,"response":"accept","confirmed":True,"request_key":"personal-scope-accept"},foreign)
+    call("change_team_role",{"team_id":review_team,"user_id":collaborator,"role":"lead","confirmed":True,"request_key":"personal-scope-promote"})
+    call("transfer_project",{"project_id":personal_proj,"team_id":review_team,"confirmed":True,"request_key":"personal-scope-to-team"})
+    assert call("list_comments",{"project_id":personal_proj},foreign)["total"]==0
+    assert call("list_comments",{"task_id":personal_task},foreign)["total"]==0
+    call("update_comment",{"project_id":personal_proj,"comment_id":personal_root,"body":"<p>Forged</p>","request_key":"personal-scope-forged-edit"},foreign,error=True)
+    call("add_comment",{"project_id":personal_proj,"body":"<p>Forged reply</p>","parent_comment_id":personal_root,"request_key":"personal-scope-forged-reply"},foreign,error=True)
+    call("add_comment",{"task_id":personal_task,"body":"<p>Forged task reply</p>","parent_comment_id":personal_task_root,"request_key":"personal-scope-forged-task-reply"},foreign,error=True)
+    team_comment=call("add_comment",{"project_id":personal_proj,"body":"<p>Team context note</p>","request_key":"personal-scope-team-note"})["comment_id"]
+    assert call("list_comments",{"project_id":personal_proj},foreign)["total"]==1
+
+    call("transfer_project",{"project_id":personal_proj,"team_id":None,"confirmed":True,"request_key":"personal-scope-to-b"},foreign)
+    call("list_comments",{"project_id":personal_proj},error=True)
+    assert call("list_comments",{"project_id":personal_proj},foreign)["total"]==0
+    assert call("list_comments",{"task_id":personal_task},foreign)["total"]==0
+    call("update_comment",{"project_id":personal_proj,"comment_id":personal_root,"body":"<p>Forged</p>","request_key":"personal-scope-b-edit-a"},foreign,error=True)
+    call("add_comment",{"project_id":personal_proj,"body":"<p>Forged reply</p>","parent_comment_id":personal_root,"request_key":"personal-scope-b-reply-a"},foreign,error=True)
+    call("update_comment",{"task_id":personal_task,"comment_id":personal_task_root,"body":"<p>Forged</p>","request_key":"personal-scope-b-edit-a-task"},foreign,error=True)
+    call("add_comment",{"task_id":personal_task,"body":"<p>Forged task reply</p>","parent_comment_id":personal_task_root,"request_key":"personal-scope-b-reply-a-task"},foreign,error=True)
+    b_args={"project_id":personal_proj,"body":"<p>Owner B private note</p>","request_key":"personal-scope-b-comment"}
+    b_comment=call("add_comment",b_args,foreign)["comment_id"]
+    assert call("add_comment",b_args,foreign)["replayed"]
+    call("delete_comment",{"project_id":personal_proj,"comment_id":b_comment,"confirmed":True,"request_key":"personal-scope-delete-by-a"},deletion_token,error=True)
+    b_task_args={"task_id":personal_task,"body":"<p>Owner B private task note</p>","request_key":"personal-scope-b-task"}
+    b_task=call("add_comment",b_task_args,foreign)["comment_id"]
+    assert call("add_comment",b_task_args,foreign)["replayed"]
+    assert call("list_comments",{"task_id":personal_task},foreign)["total"]==1
+    call("update_comment",{"project_id":personal_proj,"comment_id":b_comment,"body":"<p>Owner B private note edited</p>","request_key":"personal-scope-b-reply-edit"},foreign)
+    assert "Owner B private note edited" in call("list_comments",{"project_id":personal_proj},foreign)["comments"][0]["bodyHtml"]
+
+    call("transfer_project",{"project_id":personal_proj,"team_id":review_team,"confirmed":True,"request_key":"personal-scope-back-team"},foreign)
+    assert call("list_comments",{"project_id":personal_proj})["total"]==1
+    assert call("list_comments",{"project_id":personal_proj},foreign)["total"]==1
+    assert call("list_comments",{"task_id":personal_task})["total"]==0
+    call("transfer_project",{"project_id":personal_proj,"team_id":None,"confirmed":True,"request_key":"personal-scope-back-a"})
+    restored=call("list_comments",{"project_id":personal_proj})
+    assert restored["total"]==2 and all(x["id"]!=b_comment for x in restored["comments"])
+    assert all(x["id"]!=team_comment for x in restored["comments"])
+    restored_task=call("list_comments",{"task_id":personal_task})
+    assert restored_task["total"]==2 and all(x["id"]!=b_task for x in restored_task["comments"])
+    call("update_comment",{"project_id":personal_proj,"comment_id":b_comment,"body":"<p>Forged</p>","request_key":"personal-scope-a-edit-b"},error=True)
+    call("add_comment",{"project_id":personal_proj,"body":"<p>Forged reply</p>","parent_comment_id":b_comment,"request_key":"personal-scope-a-reply-b"},error=True)
+    call("delete_comment",{"task_id":personal_task,"comment_id":b_task,"confirmed":True,"request_key":"personal-scope-a-delete-b"},deletion_token,error=True)
+    call("add_comment",b_args,foreign,error=True)
+
+    call("transfer_project",{"project_id":personal_proj,"team_id":review_team,"confirmed":True,"request_key":"personal-scope-cycle-team"})
+    call("transfer_project",{"project_id":personal_proj,"team_id":None,"confirmed":True,"request_key":"personal-scope-cycle-b"},foreign)
+    assert call("list_comments",{"project_id":personal_proj},foreign)["total"]==1
+    assert call("list_comments",{"task_id":personal_task},foreign)["total"]==1
+    call("transfer_project",{"project_id":personal_proj,"team_id":review_team,"confirmed":True,"request_key":"personal-scope-cycle-team-2"},foreign)
+    call("transfer_project",{"project_id":personal_proj,"team_id":None,"confirmed":True,"request_key":"personal-scope-cycle-a"})
+    assert call("list_comments",{"project_id":personal_proj})["total"]==2
+    assert call("list_comments",{"task_id":personal_task})["total"]==2
+    call("delete_team",{"team_id":review_team,"confirmed":True,"request_key":"personal-scope-team-delete"},deletion_token)
+    print("MCP personal ownership transfer isolation and replay safeguards passed")
     print("MCP team membership, invitation and discussion safeguards passed")
 
 # Attachments use the existing file type policy and never expose storage paths.

@@ -21,7 +21,11 @@ final class DiscussionRepository
             return [];
         }
 
-        [$scopeSql, $scopeParams] = $this->scopeCondition('c', $context['team_id']);
+        [$scopeSql, $scopeParams] = $this->scopeCondition(
+            'c',
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
         $stmt = $this->db->prepare(
             'SELECT c.id, c.project_id, c.task_id, c.parent_comment_id, c.author_user_id,
                     u.username AS author_username, c.body_html, c.created_at, c.updated_at, c.deleted_at
@@ -46,7 +50,11 @@ final class DiscussionRepository
             return [];
         }
 
-        [$scopeSql, $scopeParams] = $this->scopeCondition('c', $context['team_id']);
+        [$scopeSql, $scopeParams] = $this->scopeCondition(
+            'c',
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
         $stmt = $this->db->prepare(
             'SELECT c.id, c.project_id, c.task_id, c.parent_comment_id, c.author_user_id,
                     u.username AS author_username, c.body_html, c.created_at, c.updated_at, c.deleted_at
@@ -73,7 +81,11 @@ final class DiscussionRepository
             return [];
         }
 
-        [$scopeSql, $scopeParams] = $this->scopeCondition('c', $context['team_id']);
+        [$scopeSql, $scopeParams] = $this->scopeCondition(
+            'c',
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
         $stmt = $this->db->prepare(
             'SELECT c.id, c.project_id, c.task_id, c.parent_comment_id, c.author_user_id,
                     u.username AS author_username, c.body_html, c.created_at, c.updated_at, c.deleted_at
@@ -115,7 +127,13 @@ final class DiscussionRepository
         if ($context === null) {
             throw new DomainException('Discussion is unavailable.');
         }
-        $this->assertParentContext($parentCommentId, $projectId, null, $context['team_id']);
+        $this->assertParentContext(
+            $parentCommentId,
+            $projectId,
+            null,
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
 
         return $this->insert(
             projectId: $projectId,
@@ -137,7 +155,13 @@ final class DiscussionRepository
         if ($context === null) {
             throw new DomainException('Discussion is unavailable.');
         }
-        $this->assertParentContext($parentCommentId, null, $taskId, $context['team_id']);
+        $this->assertParentContext(
+            $parentCommentId,
+            null,
+            $taskId,
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
 
         return $this->insert(
             projectId: null,
@@ -304,14 +328,19 @@ final class DiscussionRepository
         return (int) $this->db->lastInsertId();
     }
 
-    private function assertParentContext(?int $parentCommentId, ?int $projectId, ?int $taskId, ?int $teamId): void
-    {
+    private function assertParentContext(
+        ?int $parentCommentId,
+        ?int $projectId,
+        ?int $taskId,
+        ?int $teamId,
+        ?int $ownerUserId,
+    ): void {
         if ($parentCommentId === null) {
             return;
         }
 
         $stmt = $this->db->prepare(
-            'SELECT project_id, task_id, team_id, parent_comment_id, deleted_at
+            'SELECT project_id, task_id, team_id, author_user_id, parent_comment_id, deleted_at
              FROM discussion_comments
              WHERE id = :id
              LIMIT 1'
@@ -322,7 +351,11 @@ final class DiscussionRepository
             || $row['deleted_at'] !== null
             || ($row['project_id'] !== null ? (int) $row['project_id'] : null) !== $projectId
             || ($row['task_id'] !== null ? (int) $row['task_id'] : null) !== $taskId
-            || ($row['team_id'] !== null ? (int) $row['team_id'] : null) !== $teamId) {
+            || ($row['team_id'] !== null ? (int) $row['team_id'] : null) !== $teamId
+            || ($teamId === null
+                && ($ownerUserId === null
+                    || $row['author_user_id'] === null
+                    || (int) $row['author_user_id'] !== $ownerUserId))) {
             throw new DomainException('Reply target is unavailable.');
         }
         if ($row['parent_comment_id'] !== null) {
@@ -348,12 +381,20 @@ final class DiscussionRepository
     /**
      * @return array{0:string,1:array<string,int>}
      */
-    private function scopeCondition(string $alias, ?int $teamId): array
+    private function scopeCondition(string $alias, ?int $teamId, ?int $ownerUserId): array
     {
-        if ($teamId === null) {
-            return [$alias . '.team_id IS NULL', []];
+        if ($teamId !== null) {
+            return [$alias . '.team_id = :scope_team_id', ['scope_team_id' => $teamId]];
         }
-        return [$alias . '.team_id = :scope_team_id', ['scope_team_id' => $teamId]];
+        if ($ownerUserId === null) {
+            return [$alias . '.team_id IS NULL AND 1 = 0', []];
+        }
+        // Personal discussions are owner-only, so the author is the stable
+        // original personal owner scope across ownership changes.
+        return [
+            $alias . '.team_id IS NULL AND ' . $alias . '.author_user_id = :scope_owner_user_id',
+            ['scope_owner_user_id' => $ownerUserId],
+        ];
     }
 
     /**
@@ -531,7 +572,9 @@ final class DiscussionRepository
             if ($row['task_project_id'] === null) {
                 if ($row['task_owner_id'] === null
                     || (int) $row['task_owner_id'] !== $userId
-                    || $commentTeamId !== null) {
+                    || $commentTeamId !== null
+                    || $row['author_user_id'] === null
+                    || (int) $row['author_user_id'] !== $userId) {
                     return null;
                 }
                 $role = 'owner';
@@ -550,7 +593,10 @@ final class DiscussionRepository
 
         if ($role === '') {
             if ($row['project_owner_user_id'] !== null && $row['project_owner_team_id'] === null) {
-                if ((int) $row['project_owner_user_id'] !== $userId || $commentTeamId !== null) {
+                if ((int) $row['project_owner_user_id'] !== $userId
+                    || $commentTeamId !== null
+                    || $row['author_user_id'] === null
+                    || (int) $row['author_user_id'] !== $userId) {
                     return null;
                 }
                 $role = 'owner';

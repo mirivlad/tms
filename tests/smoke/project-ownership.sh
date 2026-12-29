@@ -219,3 +219,6 @@ for team_id in "$team_a" "$team_b"; do
   test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$COOKIES" \
     --data-urlencode "_csrf=$team_csrf" "$BASE_URL/teams/$team_id/delete")" = "302"
 done
+
+# Full two-lead regression for personal discussion history isolation.
+bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/personal-discussion-ownership.sh"
