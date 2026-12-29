@@ -76,33 +76,61 @@ statuses = call("list_statuses", {})["statuses"]
 assert any(s["id"] == completed["task"]["statusId"] and s["isCompletion"] for s in statuses)
 assert call("get_task", {"task_id": task_id}, read)["task"]["id"] == task_id
 
-# Task descriptions round-trip plain text, Markdown and rich HTML without mixed br/newlines.
+# Task descriptions use an explicit format contract: Markdown by default, HTML or literal text on request.
 plain_description = "Line one\n\nLine two & <3"
-plain = call("create_task", {"title": "MCP description plain", "description": plain_description, "request_key": "desc-plain"})
+plain = call("create_task", {"title": "MCP description markdown plain", "description": plain_description, "request_key": "desc-plain"})
 plain_id = plain["task_id"]
-assert plain["task"]["description"] == plain_description, plain["task"]["description"]
-assert plain["task"]["descriptionHtml"] == "Line one<br><br>Line two &amp; &lt;3", plain["task"]["descriptionHtml"]
-assert "<br>" not in plain["task"]["description"]
-plain_updated = call("update_task", {"task_id": plain_id, "description": plain["task"]["description"] + "\n\nThird", "request_key": "desc-plain-edit"})
-assert plain_updated["task"]["description"] == plain_description + "\n\nThird"
-rich_markdown = "**bold** and *italic* with `code`\n\n- one\n- two\n\n[link](https://example.com/a?b=1&c=2)"
-rich = call("create_task", {"title": "MCP description markdown", "description": rich_markdown, "request_key": "desc-markdown"})
-rich_id = rich["task_id"]
-rich_html = rich["task"]["descriptionHtml"]
-rich_text = rich["task"]["description"]
-assert rich_text == rich_markdown, rich_text
-assert "<strong>bold</strong>" in rich_html and "<code>code</code>" in rich_html
-assert "<ul><li>one</li><li>two</li></ul>" in rich_html
-assert 'href="https://example.com/a?b=1&amp;c=2"' in rich_html
+plain_html = "<p>Line one</p><p>Line two &amp; &lt;3</p>"
+assert plain["task"]["descriptionFormat"] == "markdown"
+assert plain["task"]["descriptionHtml"] == plain_html, plain["task"]["descriptionHtml"]
+assert plain["task"]["description"] == "Line one\n\nLine two &amp; &lt;3", plain["task"]["description"]
+plain_round = call("update_task", {"task_id": plain_id, "description": plain["task"]["description"], "request_key": "desc-plain-round"})
+assert plain_round["task"]["descriptionHtml"] == plain_html
+assert plain_round["task"]["description"] == plain["task"]["description"]
+plain_updated = call("update_task", {"task_id": plain_id, "description": "Line one\n\nLine two & <3\n\nThird", "request_key": "desc-plain-edit"})
+assert "<p>Third</p>" in plain_updated["task"]["descriptionHtml"]
+assert plain_updated["task"]["description"].endswith("Third")
+
+literal = call("create_task", {
+    "title": "MCP description literal text",
+    "description": "Use <b>literal</b> & line\nnext",
+    "description_format": "text",
+    "request_key": "desc-text",
+})
+assert literal["task"]["descriptionHtml"] == "Use &lt;b&gt;literal&lt;/b&gt; &amp; line<br>next"
+assert "&lt;b&gt;" in literal["task"]["description"] and "<b>" not in literal["task"]["description"]
+
+review_markdown = (
+    "```html\n<div>Hello</div>\n```\n\n"
+    "Use `<script>` as text\n\n"
+    "- parent\n  - child\n  - child2\n- next\n\n"
+    "[link](https://example.org/a_(b))\n\n"
+    "<u>under</u>"
+)
+review = call("create_task", {"title": "MCP description review regressions", "description": review_markdown, "request_key": "desc-review"})
+review_id = review["task_id"]
+review_html = review["task"]["descriptionHtml"]
+review_text = review["task"]["description"]
+assert '<pre><code class="language-html">&lt;div&gt;Hello&lt;/div&gt;' in review_html
+assert "<code>&lt;script&gt;</code>" in review_html
+assert "<li>parent<ul><li>child</li><li>child2</li></ul></li><li>next</li>" in review_html
+assert 'href="https://example.org/a_(b)"' in review_html
+assert "<u>under</u>" in review_html
+assert "```html\n<div>Hello</div>\n```" in review_text
+assert "Use `<script>` as text" in review_text
+assert "    - child" in review_text
+assert "[link](https://example.org/a_(b))" in review_text
+assert "<u>under</u>" in review_text
 for cycle in range(3):
-    again = call("update_task", {"task_id": rich_id, "description": rich_text, "request_key": f"desc-md-cycle-{cycle}"})
-    assert again["task"]["description"] == rich_markdown
-    assert again["task"]["descriptionHtml"] == rich_html
+    again = call("update_task", {"task_id": review_id, "description": review_text, "request_key": f"desc-review-cycle-{cycle}"})
+    assert again["task"]["descriptionHtml"] == review_html
+    assert again["task"]["description"] == review_text
+    assert "&amp;lt;" not in again["task"]["descriptionHtml"] and "&amp;amp;" not in again["task"]["descriptionHtml"]
 for cycle in range(2):
-    again = call("update_task", {"task_id": rich_id, "description": rich_html, "request_key": f"desc-html-cycle-{cycle}"})
-    assert again["task"]["descriptionHtml"] == rich_html
-    assert again["task"]["description"] == rich_markdown
-safe_only = call("update_task", {"task_id": rich_id, "description": "<p>Safe</p><script>bad()</script>", "request_key": "desc-xss"})
+    again = call("update_task", {"task_id": review_id, "description": review_html, "description_format": "html", "request_key": f"desc-review-html-{cycle}"})
+    assert again["task"]["descriptionHtml"] == review_html
+    assert again["task"]["description"] == review_text
+safe_only = call("update_task", {"task_id": review_id, "description": "<p>Safe</p><script>bad()</script>", "request_key": "desc-xss"})
 assert safe_only["task"]["descriptionHtml"] == "<p>Safe</p>"
 assert "<script" not in safe_only["task"]["description"] and "<script" not in safe_only["task"]["descriptionHtml"]
 print("MCP smoke tests passed")
@@ -177,8 +205,9 @@ if os.environ.get("MCP_TEST_USER"):
     page("/tasks", {"_csrf": csrf(form_page), "title": ui_title, "description": ui_description,
                     "status_id": form_status, "priority": "medium"})
     ui_task = next(t for t in call("list_tasks", {"query": ui_title})["tasks"] if t["title"] == ui_title)
+    assert ui_task["descriptionFormat"] == "markdown"
     assert ui_task["descriptionHtml"] == ui_expected_html, ui_task["descriptionHtml"]
-    assert "<br>" not in ui_task["description"] and "&lt;" not in ui_task["description"]
+    assert "<br>" not in ui_task["description"] and "<p>" not in ui_task["description"]
     assert "**rich**" in ui_task["description"] and "- One" in ui_task["description"]
     ui_updated = call("update_task", {"task_id": ui_task["id"], "description": ui_task["description"],
                                       "request_key": "ui-mcp-desc-roundtrip"})

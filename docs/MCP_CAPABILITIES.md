@@ -32,7 +32,7 @@ The server is stateless; there is no session ID or SSE stream. GET/DELETE are no
 | Browser/device registration, Telegram linking, SMTP, webhooks, user management, tokens | Intentionally web/admin-only |
 | Visual layout, sorting/rendering of GUI | Client's responsibility; saved view queries preserve supported sorting |
 
-Task create/update accepts plain text, Markdown or sanitized rich HTML for `description`. Task read tools return a readable Markdown/plain `description` (no mixed `br`/newline markup) and the normalized rich `descriptionHtml`; repeated reads and updates preserve safe formatting without double escaping or tag accumulation. The permanent browser task card is `/tasks/{id}`.
+Task create/update treats `description` as CommonMark Markdown by default and accepts an explicit `description_format` of `markdown`, `html` (sanitized rich HTML) or `text` (literal escaped text with preserved line breaks). Task read tools return `descriptionFormat: markdown`, the CommonMark/plain `description` (with inline HTML where needed, e.g. `<u>`) and normalized sanitized `descriptionHtml`; conversion uses League CommonMark and HTML-to-Markdown before the shared HTML sanitizer runs, so repeated reads/updates preserve fenced code containing HTML, inline code such as `` `<script>` ``, nested lists, balanced-parenthesis URLs, underline and special characters without double escaping or tag accumulation. The permanent browser task card is `/tasks/{id}`.
 
 This is functional coverage of ordinary task management, not a claim that every browser route is exposed. Existing user permissions and confirmation requirements apply. The source of truth for exact tool schemas is tools/list, not this table.
 

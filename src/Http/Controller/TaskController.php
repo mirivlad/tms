@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Tms\Application\DomainEventPublisher;
+use Tms\Application\TaskDescriptionConverter;
 use Tms\Application\TaskListSorter;
 use Tms\Domain\Attachment\AttachmentRecord;
 use Tms\Domain\Attachment\AttachmentRepository;
@@ -38,7 +39,6 @@ use Tms\Domain\TaskType\TaskTypeRecord;
 use Tms\Domain\TaskType\TaskTypeRepository;
 use Tms\I18n\Translator;
 use Tms\Security\SessionManager;
-use Tms\Security\TaskDescriptionSanitizer;
 
 final class TaskController
 {
@@ -72,7 +72,7 @@ final class TaskController
         private readonly CustomFieldValueCodec $customValueCodec,
         private readonly TaskListSorter $taskListSorter,
         private readonly Translator $translator,
-        private readonly TaskDescriptionSanitizer $descriptionSanitizer,
+        private readonly TaskDescriptionConverter $descriptionConverter,
     ) {
     }
 
@@ -417,8 +417,8 @@ final class TaskController
         return $this->json($response, [
             'id' => $task->id,
             'title' => $task->title,
-            'description' => $this->descriptionSanitizer->toPlainText($task->description),
-            'description_html' => $this->descriptionSanitizer->sanitize($task->description),
+            'description' => $this->descriptionConverter->toText($task->description),
+            'description_html' => $this->descriptionConverter->canonicalHtml($task->description),
             'status' => $status === null ? null : $this->translator->statusLabel($status),
             'status_id' => $task->statusId,
             'status_options' => array_map(
@@ -481,7 +481,14 @@ final class TaskController
                 throw new DomainException($this->translator->trans('validation.task_status_required'));
             }
             $this->assertStatusForScope($userId, $statusId, $task->projectId);
-            $description = is_string($body['description'] ?? null) ? (string) $body['description'] : '';
+            $descriptionRaw = is_string($body['description'] ?? null) ? (string) $body['description'] : '';
+            $descriptionFormat = is_string($body['description_format'] ?? null)
+                ? (string) $body['description_format']
+                : TaskDescriptionConverter::FORMAT_HTML;
+            if (!in_array($descriptionFormat, TaskDescriptionConverter::FORMATS, true)) {
+                throw new DomainException($this->translator->trans('validation.task_description_format'));
+            }
+            $description = $this->descriptionConverter->fromFormat($descriptionRaw, $descriptionFormat);
             $deadline = $this->normalizeDeadline($body['deadline'] ?? null);
             $scheduledAt = $this->normalizeScheduledAt($body['scheduled_at'] ?? null);
 

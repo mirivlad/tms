@@ -371,6 +371,7 @@ return [
     'task_form.dynamic_load_error' => 'Не удалось загрузить настройки проекта. Выбор проекта восстановлен; попробуйте ещё раз.',
     'validation.team_project_personal_metadata' => 'У задачи командного проекта нельзя использовать личный тип задачи или заказчика.',
     'validation.selected_assignee_unavailable' => 'Выбранный ответственный не состоит в команде этого проекта.',
+    'validation.task_description_format' => 'Неподдерживаемый формат описания задачи.',
     'task_form.save_changes' => 'Сохранить изменения',
     'task_form.create_task' => 'Создать задачу',
 

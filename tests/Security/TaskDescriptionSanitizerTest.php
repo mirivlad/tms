@@ -113,77 +113,27 @@ final class TaskDescriptionSanitizerTest extends TestCase
         );
     }
 
-    public function testPlainTextCodecPreservesSpecialCharactersAndLineBreaks(): void
+    public function testPreservesUnderlineAndOnlySafeCodeLanguageClass(): void
     {
-        $html = $this->sanitizer->fromPlainText("Line 1\n\nLine <2> & \"three\" <script>x</script>");
+        $result = $this->sanitizer->sanitize(
+            '<p><u onclick="alert(1)">under</u> <code class="language-html other">x</code></p>',
+        );
 
-        self::assertStringContainsString('Line 1<br><br>Line', $html);
-        self::assertStringContainsString('&lt;2&gt;', $html);
-        self::assertStringContainsString('&amp;', $html);
-        self::assertStringContainsString('&lt;script&gt;', $html);
-        self::assertStringNotContainsString('<script>', $html);
+        self::assertSame('<p><u>under</u> <code class="language-html">x</code></p>', $result);
         self::assertSame(
-            "Line 1\n\nLine <2> & \"three\" <script>x</script>",
-            $this->sanitizer->toPlainText($html),
+            '<p><code>x</code></p>',
+            $this->sanitizer->sanitize('<p><code class="evil language-">x</code></p>'),
         );
     }
 
-    public function testMarkdownAndHtmlRoundTripWithoutTagAccumulation(): void
+    public function testNormalizationIsIdempotentForRichContent(): void
     {
-        $markdown = "Paragraph one with **bold**, *italic*, ~~strike~~ and `code`.\n\n"
-            . "- One\n- Two\n\n"
-            . "1. First\n2. Second\n\n"
-            . "[Site](https://example.com/a?b=1&c=2)\n\n"
-            . "```\ncode <x> & y\n```\n\n"
-            . "# Heading";
+        $html = '<p>One<br />' . "\n" . 'Two</p><ul><li>Item</li></ul><pre><code>a' . "\n" . 'b</code></pre>';
 
-        $html = $this->sanitizer->normalizeInput($markdown);
-        self::assertStringContainsString('<strong>bold</strong>', $html);
-        self::assertStringContainsString('<em>italic</em>', $html);
-        self::assertStringContainsString('<s>strike</s>', $html);
-        self::assertStringContainsString('<code>code</code>', $html);
-        self::assertStringContainsString('<ul><li>One</li><li>Two</li></ul>', $html);
-        self::assertStringContainsString('<ol><li>First</li><li>Second</li></ol>', $html);
-        self::assertStringContainsString('href="https://example.com/a?b=1&amp;c=2"', $html);
-        self::assertStringContainsString('<h1>Heading</h1>', $html);
+        $first = $this->sanitizer->sanitize($html);
+        $second = $this->sanitizer->sanitize($first);
 
-        $roundTrip = $this->sanitizer->toMarkdown($html);
-        self::assertStringNotContainsString('<strong>', $roundTrip);
-        self::assertStringNotContainsString('<br>', $roundTrip);
-        self::assertStringContainsString('**bold**', $roundTrip);
-        self::assertStringContainsString('- One', $roundTrip);
-        self::assertStringContainsString('[Site](https://example.com/a?b=1&c=2)', $roundTrip);
-        self::assertStringContainsString("```\ncode <x> & y\n```", $roundTrip);
-
-        $again = $this->sanitizer->normalizeInput($roundTrip);
-        self::assertSame($html, $again);
-        self::assertSame($again, $this->sanitizer->normalizeInput($this->sanitizer->toMarkdown($again)));
-    }
-
-    public function testNormalizeInputAcceptsHtmlWithoutDoubleEscaping(): void
-    {
-        $html = '<p>Hello <strong>world</strong> &amp; <a href="https://example.com">link</a></p>';
-
-        $first = $this->sanitizer->normalizeInput($html);
-        $second = $this->sanitizer->normalizeInput($first);
-
+        self::assertSame('<p>One<br>Two</p><ul><li>Item</li></ul><pre><code>a' . "\n" . 'b</code></pre>', $first);
         self::assertSame($first, $second);
-        self::assertStringContainsString('<strong>world</strong>', $second);
-        self::assertStringContainsString('href="https://example.com"', $second);
-        self::assertStringNotContainsString('&amp;lt;', $second);
-        self::assertStringNotContainsString('&lt;p&gt;', $second);
-    }
-
-    public function testMarkdownCodecNeutralizesDangerousLinksAndHtml(): void
-    {
-        $markdown = $this->sanitizer->normalizeInput('[bad](javascript:alert)');
-        self::assertStringNotContainsString('javascript:', $markdown);
-        self::assertStringContainsString('bad', $markdown);
-
-        $html = $this->sanitizer->normalizeInput('<p>safe</p><img src=x onerror=alert(2)><script>alert(3)</script>');
-        self::assertStringNotContainsString('<img', $html);
-        self::assertStringNotContainsString('<script', $html);
-        self::assertStringNotContainsString('onerror', $html);
-        self::assertStringContainsString('safe', $html);
     }
 }

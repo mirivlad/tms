@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Tms\Application\TaskDescriptionConverter;
 use Tms\Security\TaskDescriptionSanitizer;
 
 final class SanitizeTaskDescriptionMiddleware implements MiddlewareInterface
@@ -19,7 +20,10 @@ final class SanitizeTaskDescriptionMiddleware implements MiddlewareInterface
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
         $body = $request->getParsedBody();
-        if (is_array($body) && is_string($body['description'] ?? null)) {
+        $format = is_array($body) ? ($body['description_format'] ?? TaskDescriptionConverter::FORMAT_HTML) : TaskDescriptionConverter::FORMAT_HTML;
+        if (is_array($body)
+            && $format === TaskDescriptionConverter::FORMAT_HTML
+            && is_string($body['description'] ?? null)) {
             $body['description'] = $this->sanitizer->sanitize((string) $body['description']);
             $request = $request->withParsedBody($body);
         }

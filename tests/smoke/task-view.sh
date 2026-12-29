@@ -186,6 +186,64 @@ assert payload["description_html"] == "Line one<br><br>Line two &amp; &lt;3", pa
 assert "<br>" not in payload["description"]
 PY
 
+# REST quick-edit has an explicit format contract: HTML by default and optional markdown/text.
+quick_status=$(db "SELECT status_id FROM tasks WHERE id=$quick_id")
+test -n "$quick_status"
+quick_markdown=$'Use `<script>` as text\n\n- parent\n  - child\n- next\n\n[link](https://example.org/a_(b))'
+quick_edit=$(curl --fail --silent --cookie "$admin_cookies" -H 'Accept: application/json' \
+  --data-urlencode "_csrf=$task_csrf" \
+  --data-urlencode "status_id=$quick_status" \
+  --data-urlencode "description=$quick_markdown" \
+  --data-urlencode 'description_format=markdown' \
+  "$base_url/api/tasks/$quick_id/quick-edit")
+printf '%s' "$quick_edit" | grep -q '"success":true'
+quick_html=$(db "SELECT description FROM tasks WHERE id=$quick_id")
+printf '%s' "$quick_html" | grep -q '<code>&lt;script&gt;</code>'
+printf '%s' "$quick_html" | grep -q '<li>parent<ul><li>child</li></ul></li><li>next</li>'
+printf '%s' "$quick_html" | grep -q 'href="https://example.org/a_(b)"'
+if printf '%s' "$quick_html" | grep -q '<script>'; then
+  echo 'REST markdown conversion leaked a script element.' >&2
+  exit 1
+fi
+curl --fail --silent --cookie "$admin_cookies" "$base_url/api/tasks/$quick_id" > /tmp/tv-quick-markdown.json
+python3 - /tmp/tv-quick-markdown.json <<'PYCHECK'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    payload = json.load(handle)
+assert payload["description"].startswith("Use <script> as text"), payload["description"]
+assert "• parent" in payload["description"] and "• child" in payload["description"]
+assert "<code>&lt;script&gt;</code>" in payload["description_html"]
+assert '<a href="https://example.org/a_(b)"' in payload["description_html"]
+PYCHECK
+literal_description=$'Literal <b>bold</b> & line\nnext'
+quick_text_edit=$(curl --fail --silent --cookie "$admin_cookies" -H 'Accept: application/json' \
+  --data-urlencode "_csrf=$task_csrf" \
+  --data-urlencode "status_id=$quick_status" \
+  --data-urlencode "description=$literal_description" \
+  --data-urlencode 'description_format=text' \
+  "$base_url/api/tasks/$quick_id/quick-edit")
+printf '%s' "$quick_text_edit" | grep -q '"success":true'
+test "$(db "SELECT description FROM tasks WHERE id=$quick_id")" = 'Literal &lt;b&gt;bold&lt;/b&gt; &amp; line<br>next'
+curl --fail --silent --cookie "$admin_cookies" "$base_url/api/tasks/$quick_id" > /tmp/tv-quick-text.json
+python3 - /tmp/tv-quick-text.json <<'PYCHECK'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    payload = json.load(handle)
+assert payload["description"] == "Literal <b>bold</b> & line\nnext", payload["description"]
+assert payload["description_html"] == "Literal &lt;b&gt;bold&lt;/b&gt; &amp; line<br>next"
+PYCHECK
+before_invalid=$(db "SELECT description FROM tasks WHERE id=$quick_id")
+invalid_format_code=$(curl --silent --cookie "$admin_cookies" -H 'Accept: application/json' --output /tmp/tv-invalid-format.json --write-out '%{http_code}' \
+  --data-urlencode "_csrf=$task_csrf" \
+  --data-urlencode "status_id=$quick_status" \
+  --data-urlencode 'description=ignored' \
+  --data-urlencode 'description_format=unknown' \
+  "$base_url/api/tasks/$quick_id/quick-edit")
+test "$invalid_format_code" = "422"
+test "$(db "SELECT description FROM tasks WHERE id=$quick_id")" = "$before_invalid"
+
 # Old mixed HTML/newline descriptions still render and edit without an implicit DB rewrite.
 legacy_title="Task view legacy $suffix"
 response=$(curl --fail --silent -H 'Accept: application/json' \

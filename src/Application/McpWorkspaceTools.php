@@ -16,7 +16,6 @@ use Tms\Domain\Task\TaskRecord;
 use Tms\Domain\Task\TaskRepository;
 use Tms\Domain\UserPreference\UserPreferenceRepository;
 use Tms\Infrastructure\AttachmentStorage;
-use Tms\Security\TaskDescriptionSanitizer;
 
 final class McpWorkspaceTools
 {
@@ -33,7 +32,7 @@ final class McpWorkspaceTools
         private readonly UserPreferenceRepository $preferences,
         private readonly UserBootstrapService $bootstrap,
         private readonly string $timezone,
-        private readonly TaskDescriptionSanitizer $sanitizer,
+        private readonly TaskDescriptionConverter $descriptionConverter,
     ) {}
 
     public static function handlesRead(string $name): bool
@@ -176,10 +175,10 @@ final class McpWorkspaceTools
     /** @return array<string,mixed> */
     private function taskPayload(TaskRecord $task): array
     {
-        $html=$this->sanitizer->sanitize($task->description);
+        $html=$this->descriptionConverter->canonicalHtml($task->description);
         return [
             'id'=>$task->id,'ownerId'=>$task->ownerId,'title'=>$task->title,
-            'description'=>$this->sanitizer->toMarkdown($html),'descriptionHtml'=>$html,
+            'description'=>$this->descriptionConverter->toMarkdown($html),'descriptionFormat'=>TaskDescriptionConverter::FORMAT_MARKDOWN,'descriptionHtml'=>$html,
             'deadline'=>$task->deadline,'scheduledAt'=>$task->scheduledAt,'statusId'=>$task->statusId,
             'typeId'=>$task->typeId,'priority'=>$task->priority,'customerId'=>$task->customerId,
             'projectId'=>$task->projectId,'assigneeUserId'=>$task->assigneeUserId,

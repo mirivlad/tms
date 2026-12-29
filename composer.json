@@ -10,6 +10,8 @@
         "ext-pdo": "*",
         "ext-sodium": "*",
         "guzzlehttp/guzzle": "^7.0",
+        "league/commonmark": "^2.7",
+        "league/html-to-markdown": "^5.2",
         "monolog/monolog": "^3.9",
         "phpmailer/phpmailer": "^7.4",
         "slim/http": "^1.4",

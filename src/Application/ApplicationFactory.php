@@ -163,6 +163,7 @@ final class ApplicationFactory
         $twig = Twig::create(dirname(__DIR__, 2) . '/templates', ['cache' => false, 'autoescape' => 'html']);
 
         $descriptionSanitizer = new TaskDescriptionSanitizer();
+        $descriptionConverter = new TaskDescriptionConverter($descriptionSanitizer);
         $customValueCodec = new CustomFieldValueCodec();
         $taskListSorter = new TaskListSorter($customValueCodec);
         $dateTimeFormatter = new DateTimeFormatter($appTimezone);
@@ -351,11 +352,11 @@ final class ApplicationFactory
         $teamController = new TeamController($twig, $sessions, $teams, $projects, $tasks, $projectStatuses, $teamInvitations, $teamInvitationDelivery, $users, $translator);
         $teamInvitationController = new TeamInvitationController($twig, $sessions, $teamInvitations, $translator);
         $dashboardController = new DashboardController($twig, $sessions, $tasks, $statuses, $projects, $teams, $dashboardTips, $translator, new \Tms\Domain\Dashboard\DashboardLayoutRepository($db));
-        $taskController = new TaskController($twig, $sessions, $tasks, $eventPublisher, $checklists, $savedViews, $recurrences, $attachments, $statuses, $taskTypes, $customers, $projects, $projectStatuses, $projectCustomFields, $teams, $discussionReads, $discussions, $customFields, $customValues, $customValueCodec, $taskListSorter, $translator, $descriptionSanitizer);
+        $taskController = new TaskController($twig, $sessions, $tasks, $eventPublisher, $checklists, $savedViews, $recurrences, $attachments, $statuses, $taskTypes, $customers, $projects, $projectStatuses, $projectCustomFields, $teams, $discussionReads, $discussions, $customFields, $customValues, $customValueCodec, $taskListSorter, $translator, $descriptionConverter);
         $taskDeleteController = new TaskDeleteController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage);
         $taskBulkController = new TaskBulkController($sessions, $tasks, $eventPublisher, $attachments, $attachmentStorage, $translator, $statuses);
         $attachmentController = new AttachmentController($sessions, $tasks, $attachments, $attachmentPolicy, $attachmentStorage, $translator);
-        $quickTaskController = new QuickTaskController($sessions, $tasks, $eventPublisher, $statuses, $projects, $projectStatuses, $descriptionSanitizer, $translator);
+        $quickTaskController = new QuickTaskController($sessions, $tasks, $eventPublisher, $statuses, $projects, $projectStatuses, $descriptionConverter, $translator);
         $customerSearchController = new CustomerSearchController($sessions, $customers);
         $taskStatusController = new TaskStatusController($sessions, $tasks, $eventPublisher, $translator);
         $checklistController = new ChecklistController($sessions, $tasks, $checklists, $eventPublisher, $translator);
@@ -470,8 +471,8 @@ final class ApplicationFactory
         $mcpTokens = new \Tms\Domain\Mcp\McpTokenRepository($db, $oauth?->resource);
         $mcpReferenceTools = new McpReferenceTools($projects, $statuses, $projectStatuses, $taskTypes, $customers, $customFields, $projectCustomFields);
         $mcpCollaborationTools = new McpCollaborationTools($db, $teams, $teamInvitations, $users, $teamInvitationDelivery, $projects, $tasks, $discussions, $discussionReads, $eventPublisher, $descriptionSanitizer, $attachments, $projectAttachments, $attachmentPolicy, $attachmentStorage);
-        $mcpWorkspaceTools = new McpWorkspaceTools($projects, $tasks, $projectAttachments, $attachmentStorage, $eventPublisher, $savedViews, $savedViewQuery, $internalNotifications, $notificationSettings, $preferences, $userBootstrap, $appTimezone, $descriptionSanitizer);
-        $mcpTools = new McpTools($tasks, $projects, $statuses, $projectStatuses, $checklists, $eventPublisher, $descriptionSanitizer, $appTimezone, $attachments, $attachmentStorage, $taskTypes, $customers, $teams, $customFields, $projectCustomFields, $customValues, $customValueCodec, $activity, $recurrences, $recurrenceSchedule, $preferences, $mcpReferenceTools, $mcpCollaborationTools, $mcpWorkspaceTools);
+        $mcpWorkspaceTools = new McpWorkspaceTools($projects, $tasks, $projectAttachments, $attachmentStorage, $eventPublisher, $savedViews, $savedViewQuery, $internalNotifications, $notificationSettings, $preferences, $userBootstrap, $appTimezone, $descriptionConverter);
+        $mcpTools = new McpTools($tasks, $projects, $statuses, $projectStatuses, $checklists, $eventPublisher, $descriptionConverter, $appTimezone, $attachments, $attachmentStorage, $taskTypes, $customers, $teams, $customFields, $projectCustomFields, $customValues, $customValueCodec, $activity, $recurrences, $recurrenceSchedule, $preferences, $mcpReferenceTools, $mcpCollaborationTools, $mcpWorkspaceTools);
         $mcpController = new \Tms\Http\Controller\McpController($db, $mcpTokens, $mcpTools, $oauth);
         $app->map(['POST', 'GET', 'DELETE'], '/mcp', [$mcpController, 'handle']);
         if ($oauth !== null) {

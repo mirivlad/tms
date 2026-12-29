@@ -371,6 +371,7 @@ return [
     'task_form.dynamic_load_error' => 'Unable to load the project settings. The previous project was restored; please try again.',
     'validation.team_project_personal_metadata' => 'Team project tasks cannot use personal task type or customer.',
     'validation.selected_assignee_unavailable' => 'Selected assignee is not a member of this project team.',
+    'validation.task_description_format' => 'Unsupported task description format.',
     'task_form.save_changes' => 'Save changes',
     'task_form.create_task' => 'Create task',
 
