@@ -17,7 +17,7 @@
         element.innerHTML = icons[kind];
     };
 
-    document.querySelectorAll('.row-actions [data-task-preview], .row-actions [data-admin-user-detail]').forEach((element) => enhance(element, 'view'));
+    document.querySelectorAll('.row-actions a[href^="/tasks/"]:not([href$="/edit"]):not([href*="#discussion"]), .row-actions [data-admin-user-detail]').forEach((element) => enhance(element, 'view'));
     document.querySelectorAll('.row-actions a[href$="/edit"]').forEach((element) => enhance(element, 'edit'));
     document.querySelectorAll('.row-actions form[action$="/delete"] button, .attachment-row form[action$="/delete"] button, .metadata-actions form[action$="/delete"] button').forEach((element) => enhance(element, 'delete'));
 })();

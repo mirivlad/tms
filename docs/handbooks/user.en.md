@@ -99,8 +99,8 @@ Moving only planned time does not change the deadline; moving only the deadline 
 1. Open **Tasks → No project**.
 2. Keep unfinished tasks.
 3. Sort by **Planned for** or **Deadline**.
-4. Open each task in quick view.
-5. Change status, description, planned time or deadline directly in the dialog.
+4. Open each task to review its permanent card and inline comments.
+5. Use the explicit **Edit** action to change status, description, planned time or deadline, then return to the card.
 6. Save the filters as a personal Saved View if you use them repeatedly.
 
 <figure>

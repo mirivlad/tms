@@ -122,7 +122,7 @@ final class TaskEventNotificationConsumer implements DomainEventConsumer
         string $title,
         string $preview,
     ): void {
-        $targetUrl = '/tasks/' . $event->taskId . '/edit';
+        $targetUrl = '/tasks/' . $event->taskId;
         $dedupe = hash('sha256', $event->id . ':' . $type . ':' . $recipient->userId);
         $created = $this->notifications->create(
             userId: $recipient->userId,

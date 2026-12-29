@@ -7,6 +7,7 @@ namespace Tms\Security;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use DOMText;
 use DOMXPath;
 
 final class TaskDescriptionSanitizer
@@ -57,6 +58,25 @@ final class TaskDescriptionSanitizer
         'canvas' => true,
     ];
 
+    /** @var array<string, true> */
+    private const BLOCK_WRAPPER_TAGS = [
+        'div' => true,
+        'section' => true,
+        'article' => true,
+        'header' => true,
+        'footer' => true,
+        'main' => true,
+        'aside' => true,
+        'nav' => true,
+        'figure' => true,
+        'figcaption' => true,
+        'table' => true,
+        'thead' => true,
+        'tbody' => true,
+        'tfoot' => true,
+        'tr' => true,
+    ];
+
     public function sanitize(string $html): string
     {
         $html = trim($html);
@@ -64,6 +84,31 @@ final class TaskDescriptionSanitizer
             return '';
         }
 
+        $parsed = $this->parseFragment($html);
+        if ($parsed === null) {
+            return '';
+        }
+        [$document, $root] = $parsed;
+
+        $this->sanitizeChildren($root);
+        $this->normalizeChildren($root, false);
+
+        $result = '';
+        foreach ($root->childNodes as $child) {
+            $serialized = $document->saveHTML($child);
+            if ($serialized !== false) {
+                $result .= $serialized;
+            }
+        }
+
+        return trim($result);
+    }
+
+    /**
+     * @return array{0:DOMDocument,1:DOMElement}|null
+     */
+    private function parseFragment(string $html): ?array
+    {
         $previousErrors = libxml_use_internal_errors(true);
         try {
             $document = new DOMDocument('1.0', 'UTF-8');
@@ -74,29 +119,18 @@ final class TaskDescriptionSanitizer
                 LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING,
             );
             if ($loaded === false) {
-                return '';
+                return null;
             }
 
             $nodes = (new DOMXPath($document))->query('//*[@id="tms-description-root"]');
             if ($nodes === false) {
-                return '';
+                return null;
             }
             $root = $nodes->item(0);
             if (!$root instanceof DOMElement) {
-                return '';
+                return null;
             }
-
-            $this->sanitizeChildren($root);
-
-            $result = '';
-            foreach ($root->childNodes as $child) {
-                $serialized = $document->saveHTML($child);
-                if ($serialized !== false) {
-                    $result .= $serialized;
-                }
-            }
-
-            return trim($result);
+            return [$document, $root];
         } finally {
             libxml_clear_errors();
             libxml_use_internal_errors($previousErrors);
@@ -127,7 +161,11 @@ final class TaskDescriptionSanitizer
 
         if (!isset(self::ALLOWED_TAGS[$tag])) {
             $this->sanitizeChildren($node);
-            $this->unwrap($node);
+            if (isset(self::BLOCK_WRAPPER_TAGS[$tag])) {
+                $this->unwrapBlock($node);
+            } else {
+                $this->unwrap($node);
+            }
             return;
         }
 
@@ -139,6 +177,7 @@ final class TaskDescriptionSanitizer
     {
         $href = $tag === 'a' ? trim($element->getAttribute('href')) : '';
         $title = $tag === 'a' ? trim($element->getAttribute('title')) : '';
+        $languageClass = $tag === 'code' ? $this->safeLanguageClass($element->getAttribute('class')) : '';
 
         while ($element->attributes->length > 0) {
             $attribute = $element->attributes->item(0);
@@ -148,6 +187,10 @@ final class TaskDescriptionSanitizer
             $element->removeAttributeNode($attribute);
         }
 
+        if ($tag === 'code' && $languageClass !== '') {
+            $element->setAttribute('class', $languageClass);
+            return;
+        }
         if ($tag !== 'a') {
             return;
         }
@@ -159,6 +202,22 @@ final class TaskDescriptionSanitizer
         if ($title !== '') {
             $element->setAttribute('title', $this->cleanAttributeText($title));
         }
+    }
+
+    private function safeLanguageClass(string $value): string
+    {
+        $value = str_replace(["\t", "\n", "\r"], ' ', $value);
+        foreach (explode(' ', $value) as $class) {
+            if (!str_starts_with($class, 'language-')) {
+                continue;
+            }
+            $suffix = substr($class, 9);
+            $allowed = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_+-';
+            if ($suffix !== '' && strlen($suffix) <= 40 && strspn($suffix, $allowed) === strlen($suffix)) {
+                return $class;
+            }
+        }
+        return '';
     }
 
     private function isSafeLink(string $href): bool
@@ -196,5 +255,159 @@ final class TaskDescriptionSanitizer
             $parent->insertBefore($element->firstChild, $element);
         }
         $parent->removeChild($element);
+    }
+
+    private function unwrapBlock(DOMElement $element): void
+    {
+        $parent = $element->parentNode;
+        if ($parent === null) {
+            return;
+        }
+        $document = $element->ownerDocument;
+        if ($document === null) {
+            $this->unwrap($element);
+            return;
+        }
+
+        if ($this->hasMeaningfulSibling($element, true)) {
+            $parent->insertBefore($document->createElement('br'), $element);
+        }
+        if ($this->hasMeaningfulSibling($element, false)) {
+            $next = $element->nextSibling;
+            if ($next !== null) {
+                $parent->insertBefore($document->createElement('br'), $next);
+            } else {
+                $parent->appendChild($document->createElement('br'));
+            }
+        }
+        $this->unwrap($element);
+    }
+
+    private function hasMeaningfulSibling(DOMNode $node, bool $before): bool
+    {
+        $sibling = $before ? $node->previousSibling : $node->nextSibling;
+        while ($sibling !== null) {
+            if ($sibling instanceof DOMText) {
+                if (trim($sibling->nodeValue ?? '') !== '') {
+                    return true;
+                }
+                $sibling = $before ? $sibling->previousSibling : $sibling->nextSibling;
+                continue;
+            }
+            if ($sibling instanceof DOMElement) {
+                return strtolower($sibling->tagName) !== 'br';
+            }
+            $sibling = $before ? $sibling->previousSibling : $sibling->nextSibling;
+        }
+        return false;
+    }
+
+    private function normalizeChildren(DOMNode $parent, bool $preserveWhitespace): void
+    {
+        $child = $parent->firstChild;
+        while ($child !== null) {
+            $next = $child->nextSibling;
+            if ($child instanceof DOMElement) {
+                $tag = strtolower($child->tagName);
+                $childPreserve = $preserveWhitespace || $tag === 'pre' || $tag === 'code';
+                $this->normalizeChildren($child, $childPreserve);
+            } elseif ($child instanceof DOMText) {
+                $this->normalizeTextNode($child, $parent, $preserveWhitespace);
+            }
+            $child = $next;
+        }
+    }
+
+    private function normalizeTextNode(DOMText $node, DOMNode $parent, bool $preserveWhitespace): void
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", $node->nodeValue ?? '');
+        if ($preserveWhitespace) {
+            if ($text !== ($node->nodeValue ?? '')) {
+                $node->nodeValue = $text;
+            }
+            return;
+        }
+
+        $previous = $node->previousSibling;
+        $next = $node->nextSibling;
+        $afterBr = $previous instanceof DOMElement && strtolower($previous->tagName) === 'br';
+        $beforeBr = $next instanceof DOMElement && strtolower($next->tagName) === 'br';
+
+        if ($afterBr) {
+            $text = ltrim($text, "\n");
+        }
+        if ($beforeBr) {
+            $text = rtrim($text, "\n");
+        }
+        if ($text === '') {
+            $parent->removeChild($node);
+            return;
+        }
+
+        if (trim($text) === '') {
+            if ($afterBr || $beforeBr || $this->isAtBlockBoundary($node)) {
+                $parent->removeChild($node);
+                return;
+            }
+            $node->nodeValue = preg_match('/\n/', $text) === 1 ? ' ' : $text;
+            return;
+        }
+
+        if (!str_contains($text, "\n")) {
+            $node->nodeValue = $text;
+            return;
+        }
+
+        $text = trim($text, "\n");
+        if ($text === '') {
+            $parent->removeChild($node);
+            return;
+        }
+        $lines = explode("\n", $text);
+        $node->nodeValue = $lines[0];
+        $anchor = $node;
+        $document = $node->ownerDocument;
+        if ($document === null) {
+            return;
+        }
+        for ($index = 1, $count = count($lines); $index < $count; $index++) {
+            $br = $document->createElement('br');
+            if ($anchor->nextSibling !== null) {
+                $parent->insertBefore($br, $anchor->nextSibling);
+            } else {
+                $parent->appendChild($br);
+            }
+            $anchor = $br;
+            if ($lines[$index] !== '') {
+                $line = $document->createTextNode($lines[$index]);
+                if ($anchor->nextSibling !== null) {
+                    $parent->insertBefore($line, $anchor->nextSibling);
+                } else {
+                    $parent->appendChild($line);
+                }
+                $anchor = $line;
+            }
+        }
+    }
+
+    private function isAtBlockBoundary(DOMNode $node): bool
+    {
+        $parent = $node->parentNode;
+        if ($parent instanceof DOMElement) {
+            $parentTag = strtolower($parent->tagName);
+            if ($parentTag === 'ul' || $parentTag === 'ol') {
+                return true;
+            }
+        }
+        $previous = $node->previousSibling;
+        $next = $node->nextSibling;
+        $previousBlock = $previous === null || ($previous instanceof DOMElement && $this->isBlockTag(strtolower($previous->tagName)));
+        $nextBlock = $next === null || ($next instanceof DOMElement && $this->isBlockTag(strtolower($next->tagName)));
+        return $previousBlock && $nextBlock;
+    }
+
+    private function isBlockTag(string $tag): bool
+    {
+        return in_array($tag, ['p', 'ul', 'ol', 'li', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'br'], true);
     }
 }

@@ -155,6 +155,7 @@ fi
 # Direct reads across team boundary are indistinguishable from missing resources.
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/teams/$team_b")" = "404"
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$project_b")" = "404"
+test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/tasks/$task_b")" = "404"
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/tasks/$task_b/edit")" = "404"
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/api/task-assignees?project_id=$project_b")" = "404"
 test "$(curl --silent -o /dev/null -w '%{http_code}' --cookie "$ADMIN_COOKIES" "$BASE_URL/projects/$project_b/attachments/$attachment_b")" = "404"

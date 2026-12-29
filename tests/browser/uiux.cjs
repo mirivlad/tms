@@ -45,19 +45,19 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         const secondStatus = taskData.status_options.find(status => status.id !== originalStatus).id;
         assert.ok(secondStatus);
 
-        const showTask = async selector => {
-            await page.locator(selector).first().click();
-            const dialog = page.locator('#task-preview-dialog');
-            await dialog.waitFor({state:'visible'});
-            await dialog.locator('[data-task-preview-title]').filter({hasText:taskTitle}).waitFor();
-            assert.ok(await dialog.locator('[data-task-preview-edit]').getAttribute('href'));
-            await page.keyboard.press('Escape');
-            await dialog.waitFor({state:'hidden'});
+        const openTask = async (selector, id) => {
+            await Promise.all([
+                page.waitForURL(url => url.pathname === '/tasks/' + id),
+                page.locator(selector).first().click(),
+            ]);
+            await page.locator('[data-task-view][data-task-id="'+id+'"]').waitFor();
+            assert.equal(await page.locator('.task-view-actions a[href="/tasks/'+id+'/edit"]').count(),1);
         };
         await page.goto('/tasks');
         assert.equal(await page.locator('select[name=project]').inputValue(),'all');
-        assert.equal(await page.locator('.task-title[data-task-preview="'+taskId+'"]').count(),1);
-        assert.equal(await page.locator('.task-title[data-task-preview="'+looseId+'"]').count(),1);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+taskId+'"]').count(),1);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+looseId+'"]').count(),1);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+taskId+'/edit"]').count(),0);
         // A bulk status selection is scoped to the selected tasks, not to all accessible projects.
         const taskCheckbox = id => page.locator('[data-bulk-task][value="'+id+'"]');
         const statusMenu = page.locator('[data-bulk-status]');
@@ -82,40 +82,59 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         await page.locator('[data-bulk-form] input[value="update_status"]').check();
         assert.deepEqual(await groupScopes(), [projectId]);
         await page.goto('/tasks');
-        await showTask('.task-title[data-task-preview="'+taskId+'"]');
-        await page.locator('.task-title[data-task-preview="'+taskId+'"]').click();
-        const checklist = page.locator('[data-task-preview-checklist]');
-        await checklist.waitFor({state:'visible'});
-        assert.equal(await checklist.getAttribute('open'),null);
-        assert.equal(await checklist.locator('[data-task-preview-checklist-progress]').textContent(),'0/2');
-        await checklist.locator('summary').click();
-        const item = checklist.getByRole('checkbox',{name:'UIUX checklist entry'});
-        await item.check();
-        await checklist.locator('[data-task-preview-checklist-progress]').filter({hasText:'1/2'}).waitFor();
-        assert.equal(await page.locator('[data-checklist-progress="'+taskId+'"]').textContent(),'☑ 1/2');
-        await page.keyboard.press('Escape');
-        await page.locator('.task-title[data-task-preview="'+looseId+'"]').click();
-        await page.locator('[data-task-preview-title]').filter({hasText:looseTitle}).waitFor();
-        assert.equal(await checklist.isVisible(),false);
-        await page.keyboard.press('Escape');
+        await openTask('.task-title[href="/tasks/'+taskId+'"]', taskId);
+        assert.equal(await page.locator('.task-view-checklist-row').count(),2);
+        assert.equal(await page.locator('.task-view-checklist-row.is-completed').count(),0);
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await page.locator('[data-copy-task-link]').click();
+        await page.locator('[data-copy-task-link-status]').filter({hasText:'Link copied.'}).waitFor();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), baseURL + '/tasks/' + taskId);
+        await page.locator('.task-view-checklist-row form button').first().click();
+        await page.waitForURL(url => url.pathname === '/tasks/' + taskId && url.hash === '#checklist');
+        assert.equal(await page.locator('.task-view-checklist-row.is-completed').count(),1);
+        await page.locator('#discussion .discussion-surface').click();
+        await page.keyboard.type('UIUX card comment');
+        await Promise.all([
+            page.waitForURL(url => url.pathname === '/tasks/' + taskId && url.hash === '#discussion'),
+            page.locator('#discussion .discussion-compose button[type=submit]').click(),
+        ]);
+        await page.locator('.discussion-comment').filter({hasText:'UIUX card comment'}).waitFor();
+        assert.equal(await page.locator('.discussion-comment-meta strong').filter({hasText:username}).count(),1);
+        await page.setViewportSize({width:390,height:900});
+        assert.ok(await page.locator('.task-view-page').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Task card overflows mobile');
+        assert.ok(await page.locator('.task-view-grid').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Task card grid overflows mobile');
+        await page.setViewportSize({width:1278,height:900});
+        await Promise.all([
+            page.waitForURL(url => url.pathname === '/tasks/' + taskId + '/edit'),
+            page.locator('.task-view-actions a[href="/tasks/'+taskId+'/edit"]').click(),
+        ]);
+        await Promise.all([
+            page.waitForURL(url => url.pathname === '/tasks/' + taskId),
+            page.locator('.task-form .form-actions a[href="/tasks/'+taskId+'"]').click(),
+        ]);
+        await page.goto('/tasks');
+        assert.match(await page.locator('[data-checklist-progress="'+taskId+'"]').textContent(), /☑\s+1\/2/);
+        await openTask('.task-title[href="/tasks/'+looseId+'"]', looseId);
+        assert.equal(await page.locator('.task-view-checklist-row').count(),0);
         const refreshedTask = await (await page.request.get('/api/tasks/'+taskId)).json();
         assert.equal(refreshedTask.checklist_progress.completed,1);
 
         await page.goto('/tasks?project=none');
-        assert.equal(await page.locator('.task-title[data-task-preview="'+taskId+'"]').count(),0);
-        assert.equal(await page.locator('.task-title[data-task-preview="'+looseId+'"]').count(),1);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+taskId+'"]').count(),0);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+looseId+'"]').count(),1);
         await page.goto('/dashboard');
         const overdue = page.locator('.dashboard-overdue-card');
         const next = page.locator('.dashboard-next-card');
-        assert.equal(await overdue.locator('[data-task-preview="'+overdueId+'"]').count(),1);
-        assert.equal(await next.locator('[data-task-preview="'+taskId+'"]').count(),1);
-        assert.equal(await next.locator('[data-task-preview="'+looseId+'"]').count(),0);
-        assert.equal(await next.locator('[data-task-preview="'+overdueId+'"]').count(),0);
+        assert.equal(await overdue.locator('a[href="/tasks/'+overdueId+'"]').count(),1);
+        assert.equal(await next.locator('a[href="/tasks/'+taskId+'"]').count(),1);
+        assert.equal(await next.locator('a[href="/tasks/'+looseId+'"]').count(),0);
+        assert.equal(await next.locator('a[href="/tasks/'+overdueId+'"]').count(),0);
         const grouped = page.locator('.status-legend details').first();
         assert.equal(await grouped.locator('summary strong').textContent(),'3');
         await grouped.locator('summary').click();
         assert.equal(await grouped.locator('a').count(),2);
-        await showTask('.dashboard-next-card [data-task-preview="'+taskId+'"]');
+        await openTask('.dashboard-next-card a[href="/tasks/'+taskId+'"]', taskId);
+        await page.goto('/board?project=none');
         await page.goto('/board?project=none');
         assert.equal(await page.locator('.task-card[data-task-id="'+taskId+'"]').count(),0);
         assert.equal(await page.locator('.task-card[data-task-id="'+looseId+'"]').count(),1);
@@ -138,7 +157,7 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         assert.equal(returned.status(),302);
         assert.equal(returned.headers().location,'/board?project=all');
         await page.goto('/board?project='+projectId);
-        await showTask('.task-card-title[data-task-preview="'+taskId+'"]');
+        assert.equal(await page.locator('.task-card-title[href="/tasks/'+taskId+'"]').count(),1);
         for (const width of [1778,1278,768,390]) {
             await page.setViewportSize({width,height:900});
             const bad = await page.locator('.board-cards').evaluateAll(nodes=>nodes.filter(n=>n.scrollWidth>n.clientWidth+1).length);
@@ -146,7 +165,7 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         }
         await page.setViewportSize({width:1278,height:900});
         await page.goto('/calendar?project='+projectId+'&month=2099-01&mode=all');
-        await showTask('[data-task-preview="'+taskId+'"]');
+        await openTask('.calendar-task[href="/tasks/'+taskId+'"]', taskId);
         await page.goto('/tasks/'+taskId+'/edit');
         for (const width of [1278,390]) {
             await page.setViewportSize({width,height:900});
@@ -162,8 +181,8 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         await page.waitForURL(/status_id=/);
         assert.equal(await page.locator('select[name=project]').inputValue(),projectId);
         assert.equal(await page.locator('select[data-status-filter-select]').inputValue(),String(originalStatus));
-        assert.equal(await page.locator('.task-title[data-task-preview="'+taskId+'"]').count(),1);
-        assert.equal(await page.locator('.task-title[data-task-preview="'+looseId+'"]').count(),0);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+taskId+'"]').count(),1);
+        assert.equal(await page.locator('.task-title[href="/tasks/'+looseId+'"]').count(),0);
         await page.goto('/projects/'+projectId);
         const overview = page.locator('.entity-overview-grid .overview-columns');
         assert.equal(await overview.locator('.overview-column').count(),2);
@@ -237,7 +256,8 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         assert.equal(await widget('stats').locator('[data-widget-handle]').isVisible(),false);
         await page.reload();
         assert.deepEqual(await bands(),custom);
-        await showTask('.dashboard-next-card [data-task-preview="'+taskId+'"]');
+        await openTask('.dashboard-next-card a[href="/tasks/'+taskId+'"]', taskId);
+        await page.goto('/dashboard');
         await editor.locator('[data-layout-edit]').click();
         await widget('stats').locator('[data-widget-hide]').click();
         await editor.locator('[data-layout-cancel]').click();
@@ -255,6 +275,6 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         await Promise.all([page.waitForNavigation(),form.locator('button[value=reset]').click()]);
         assert.deepEqual(await bands(),initialBands);
         assert.deepEqual(errors,[]);
-        console.log('UI/UX browser regression passed: dashboard, task filters, previews, kanban, calendar, edit form, project overview.');
+        console.log('UI/UX browser regression passed: dashboard, task filters, task card, comments, kanban, calendar, edit form, project overview.');
     } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

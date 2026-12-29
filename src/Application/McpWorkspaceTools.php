@@ -12,6 +12,7 @@ use Tms\Domain\Project\ProjectAttachmentRepository;
 use Tms\Domain\Project\ProjectRepository;
 use Tms\Domain\SavedView\SavedViewQuery;
 use Tms\Domain\SavedView\SavedViewRepository;
+use Tms\Domain\Task\TaskRecord;
 use Tms\Domain\Task\TaskRepository;
 use Tms\Domain\UserPreference\UserPreferenceRepository;
 use Tms\Infrastructure\AttachmentStorage;
@@ -31,6 +32,7 @@ final class McpWorkspaceTools
         private readonly UserPreferenceRepository $preferences,
         private readonly UserBootstrapService $bootstrap,
         private readonly string $timezone,
+        private readonly TaskDescriptionConverter $descriptionConverter,
     ) {}
 
     public static function handlesRead(string $name): bool
@@ -166,7 +168,22 @@ final class McpWorkspaceTools
             statusInvert:($args['status_invert']??false)===true,typeInvert:($args['type_invert']??false)===true,
             priorityInvert:($args['priority_invert']??false)===true,customerQuery:(string)($args['customer_query']??''),projectId:$project,withoutProject:$none);
         $offset=(int)($args['offset']??0);$limit=(int)($args['limit']??50);
-        return ['tasks'=>array_slice($tasks,$offset,$limit),'total'=>count($tasks),'next_offset'=>$offset+$limit<count($tasks)?$offset+$limit:null,'timezone'=>$this->timezone];
+        $page=array_map(fn(TaskRecord $task):array=>$this->taskPayload($task),array_slice($tasks,$offset,$limit));
+        return ['tasks'=>$page,'total'=>count($tasks),'next_offset'=>$offset+$limit<count($tasks)?$offset+$limit:null,'timezone'=>$this->timezone];
+    }
+
+    /** @return array<string,mixed> */
+    private function taskPayload(TaskRecord $task): array
+    {
+        $html=$this->descriptionConverter->canonicalHtml($task->description);
+        return [
+            'id'=>$task->id,'ownerId'=>$task->ownerId,'title'=>$task->title,
+            'description'=>$this->descriptionConverter->toMarkdown($html),'descriptionFormat'=>TaskDescriptionConverter::FORMAT_MARKDOWN,'descriptionHtml'=>$html,
+            'deadline'=>$task->deadline,'scheduledAt'=>$task->scheduledAt,'statusId'=>$task->statusId,
+            'typeId'=>$task->typeId,'priority'=>$task->priority,'customerId'=>$task->customerId,
+            'projectId'=>$task->projectId,'assigneeUserId'=>$task->assigneeUserId,
+            'createdAt'=>$task->createdAt,'updatedAt'=>$task->updatedAt,
+        ];
     }
 
     /**

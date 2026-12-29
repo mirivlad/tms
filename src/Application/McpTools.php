@@ -28,7 +28,6 @@ use Tms\Domain\Project\ProjectStatusRepository;
 use Tms\Domain\Status\StatusRepository;
 use Tms\Domain\Task\TaskRecord;
 use Tms\Domain\Task\TaskRepository;
-use Tms\Security\TaskDescriptionSanitizer;
 
 final class McpTools
 {
@@ -39,7 +38,7 @@ final class McpTools
         private readonly ProjectStatusRepository $projectStatuses,
         private readonly ChecklistRepository $checklists,
         private readonly DomainEventPublisher $events,
-        private readonly TaskDescriptionSanitizer $sanitizer,
+        private readonly TaskDescriptionConverter $descriptionConverter,
         private readonly string $timezone,
         private readonly AttachmentRepository $attachments,
         private readonly AttachmentStorage $storage,
@@ -69,9 +68,10 @@ final class McpTools
         $date = ['type'=>['string','null'],'description'=>'ISO 8601 timestamp with explicit UTC offset, or null to clear.'];
         $key = ['type'=>'string','minLength'=>1,'maxLength'=>128,'pattern'=>'^[A-Za-z0-9_.:-]+$','description'=>'Unique operation key. Reuse the same key when retrying the same mutation.'];
         $fields = ['title'=>['type'=>'string','minLength'=>1,'maxLength'=>255],
-            'description'=>['type'=>'string','maxLength'=>30000],
+            'description'=>['type'=>'string','maxLength'=>30000,'description'=>'Task description in the format selected by description_format (Markdown by default).'],
             'deadline'=>$date,'scheduled_at'=>$date,'priority'=>['type'=>'integer','minimum'=>0,'maximum'=>3],
             'status_id'=>$id];
+        $descriptionFormat = ['type'=>'string','enum'=>TaskDescriptionConverter::FORMATS,'description'=>'Format of description: markdown (default), text for literal plain text, or html for sanitized rich HTML.'];
         $nullableId = ['type'=>['integer','null'],'minimum'=>1];
         $customInput = ['type'=>'object','maxProperties'=>100,'propertyNames'=>['pattern'=>'^[1-9][0-9]{0,18}$'],'additionalProperties'=>['anyOf'=>[
             ['type'=>['string','null'],'maxLength'=>20000],['type'=>'boolean'],
@@ -119,10 +119,10 @@ final class McpTools
             self::tool('get_task','Get an accessible task including its checklist.', ['task_id'=>$id], ['task_id'], true),
         ];
         if ($write) {
-            $defs[] = self::tool('create_task','Create a task, optionally with checklist items. Search existing tasks first. Dates require an explicit offset.',
-                $fields + $metadata + ['project_id'=>$id,'request_key'=>$key,'checklist'=>['type'=>'array','maxItems'=>50,'items'=>['type'=>'string','minLength'=>1,'maxLength'=>500]]],
+            $defs[] = self::tool('create_task','Create a task, optionally with checklist items. Search existing tasks first. Dates require an explicit offset. Description uses Markdown by default; set description_format explicitly for text or HTML.',
+                $fields + $metadata + ['description_format'=>$descriptionFormat,'project_id'=>$id,'request_key'=>$key,'checklist'=>['type'=>'array','maxItems'=>50,'items'=>['type'=>'string','minLength'=>1,'maxLength'=>500]]],
                 ['title','request_key'], false);
-            $defs[] = self::tool('update_task','Update supplied fields only. Moving a task selects the destination default status unless status_id is supplied. Clear incompatible metadata explicitly. Custom field values map by lineage; incompatible populated fields prevent a move.', $fields + $metadata + ['project_id'=>$nullableId,'task_id'=>$id,'request_key'=>$key], ['task_id','request_key'], false);
+            $defs[] = self::tool('update_task','Update supplied fields only. Moving a task selects the destination default status unless status_id is supplied. Clear incompatible metadata explicitly. Custom field values map by lineage; incompatible populated fields prevent a move. Description uses Markdown by default; set description_format explicitly for text or HTML.', $fields + $metadata + ['description_format'=>$descriptionFormat,'project_id'=>$nullableId,'task_id'=>$id,'request_key'=>$key], ['task_id','request_key'], false);
             $defs[] = self::tool('update_tasks','Atomically apply shared priority/status/type/customer/assignee/dates to 1–100 exact task IDs. All must be accessible; no project moves. Search and show the affected set first.',
                 array_intersect_key($fields+$metadata,array_flip(['priority','status_id','type_id','customer_id','assignee_user_id','deadline','scheduled_at']))
                 +['task_ids'=>['type'=>'array','minItems'=>1,'maxItems'=>100,'items'=>$id],'request_key'=>$key],['task_ids','request_key'],false);
@@ -202,7 +202,8 @@ final class McpTools
         $limit = $this->optionalInt($args,'limit') ?? 30;
         $offset = $this->optionalInt($args,'offset') ?? 0;
         $list = $this->filteredTasks($uid,$args,$project);
-        return ['tasks'=>array_slice($list,$offset,$limit),'total'=>count($list),'next_offset'=>$offset+$limit<count($list)?$offset+$limit:null,'timezone'=>$this->timezone];
+        $page = array_map(fn (TaskRecord $task): array => $this->taskPayload($task), array_slice($list,$offset,$limit));
+        return ['tasks'=>$page,'total'=>count($list),'next_offset'=>$offset+$limit<count($list)?$offset+$limit:null,'timezone'=>$this->timezone];
     }
 
     /**
@@ -321,9 +322,38 @@ final class McpTools
         foreach ($this->fieldsForScope($uid,$task->projectId) as $field) {
             $values[$field->id]=$this->decodeField($field,$stored[$field->id]??null);
         }
-        return ['task'=>$task,'checklist'=>$this->checklists->listForTask($uid,$id),
+        return ['task'=>$this->taskPayload($task),'checklist'=>$this->checklists->listForTask($uid,$id),
             'custom_fields'=>(object)$values,'recurrence'=>$task->ownerId===$uid?$this->recurrences->findForTask($uid,$id):null,
             'timezone'=>$this->timezone];
+    }
+
+    /**
+     * Expose the stored rich HTML separately and return a clean readable
+     * Markdown/plain representation in `description` for round-trips.
+     *
+     * @return array<string,mixed>
+     */
+    private function taskPayload(TaskRecord $task): array
+    {
+        $html = $this->descriptionConverter->canonicalHtml($task->description);
+        return [
+            'id' => $task->id,
+            'ownerId' => $task->ownerId,
+            'title' => $task->title,
+            'description' => $this->descriptionConverter->toMarkdown($html),
+            'descriptionFormat' => TaskDescriptionConverter::FORMAT_MARKDOWN,
+            'descriptionHtml' => $html,
+            'deadline' => $task->deadline,
+            'scheduledAt' => $task->scheduledAt,
+            'statusId' => $task->statusId,
+            'typeId' => $task->typeId,
+            'priority' => $task->priority,
+            'customerId' => $task->customerId,
+            'projectId' => $task->projectId,
+            'assigneeUserId' => $task->assigneeUserId,
+            'createdAt' => $task->createdAt,
+            'updatedAt' => $task->updatedAt,
+        ];
     }
 
     /** @return array<string,mixed> */
@@ -544,7 +574,7 @@ final class McpTools
             if ($project !== null) { $this->project($uid,$project); }
             $values=$this->fieldValues($uid,$project,$args);
             $status = $this->optionalInt($args,'status_id') ?? $this->configuredStatus($uid,$project,false);
-            $id = $this->tasks->createForUser($uid,$this->string($args,'title'),$this->description($this->string($args,'description','')),
+            $id = $this->tasks->createForUser($uid,$this->string($args,'title'),$this->description($this->string($args,'description',''),$this->descriptionFormat($args)),
                 $this->date($args['deadline'] ?? null),$status,$this->optionalInt($args,'type_id'),$this->optionalInt($args,'priority') ?? 1,$this->optionalInt($args,'customer_id'),$project,$this->optionalInt($args,'assignee_user_id'),$this->date($args['scheduled_at'] ?? null));
             if ($values!==[]) { $this->customValues->replaceForTask($uid,$id,$values); }
             $task = $this->task($uid,$id);
@@ -568,10 +598,16 @@ final class McpTools
                     throw new DomainException('Remove recurrence before moving a recurring task.');
                 }
                 $values=($moving || array_key_exists('custom_fields',$args))?$this->fieldValues($uid,$project,$args,$before):null;
+                if (array_key_exists('description_format',$args) && !array_key_exists('description',$args)) {
+                    throw new DomainException('description_format requires description.');
+                }
+                $description = array_key_exists('description',$args)
+                    ? $this->description($this->string($args,'description'),$this->descriptionFormat($args))
+                    : $before->description;
                 $status = $this->optionalInt($args,'status_id')
                     ?? ($moving ? null : $before->statusId) ?? $this->configuredStatus($uid,$project,false);
                 if (!$this->tasks->updateForUser($uid,$id,$this->string($args,'title',$before->title),
-                    array_key_exists('description',$args)?$this->description($this->string($args,'description')):$before->description,
+                    $description,
                     array_key_exists('deadline',$args)?$this->date($args['deadline']):$before->deadline,
                     $status,$this->changedId($args,'type_id',$before->typeId),$this->optionalInt($args,'priority')??$before->priority,$this->changedId($args,'customer_id',$before->customerId),
                     $project,$this->changedId($args,'assignee_user_id',$before->assigneeUserId),array_key_exists('scheduled_at',$args)?$this->date($args['scheduled_at']):$before->scheduledAt)) {
@@ -737,9 +773,19 @@ final class McpTools
         throw new DomainException('No configured status for this operation.');
     }
 
-    private function description(string $value): string
+    private function description(string $value, string $format): string
     {
-        return $this->sanitizer->sanitize(nl2br(htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE|ENT_HTML5,'UTF-8'),false));
+        return $this->descriptionConverter->fromFormat($value, $format);
+    }
+
+    /** @param array<string,mixed> $args */
+    private function descriptionFormat(array $args): string
+    {
+        $format = $args['description_format'] ?? TaskDescriptionConverter::FORMAT_MARKDOWN;
+        if (!is_string($format) || !in_array($format, TaskDescriptionConverter::FORMATS, true)) {
+            throw new DomainException('Unsupported task description format.');
+        }
+        return $format;
     }
 
     private function date(mixed $value): ?string

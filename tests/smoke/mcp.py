@@ -75,6 +75,64 @@ completed = call("complete_task", {"task_id": task_id, "request_key": "smoke-com
 statuses = call("list_statuses", {})["statuses"]
 assert any(s["id"] == completed["task"]["statusId"] and s["isCompletion"] for s in statuses)
 assert call("get_task", {"task_id": task_id}, read)["task"]["id"] == task_id
+
+# Task descriptions use an explicit format contract: Markdown by default, HTML or literal text on request.
+plain_description = "Line one\n\nLine two & <3"
+plain = call("create_task", {"title": "MCP description markdown plain", "description": plain_description, "request_key": "desc-plain"})
+plain_id = plain["task_id"]
+plain_html = "<p>Line one</p><p>Line two &amp; &lt;3</p>"
+assert plain["task"]["descriptionFormat"] == "markdown"
+assert plain["task"]["descriptionHtml"] == plain_html, plain["task"]["descriptionHtml"]
+assert plain["task"]["description"] == "Line one\n\nLine two &amp; &lt;3", plain["task"]["description"]
+plain_round = call("update_task", {"task_id": plain_id, "description": plain["task"]["description"], "request_key": "desc-plain-round"})
+assert plain_round["task"]["descriptionHtml"] == plain_html
+assert plain_round["task"]["description"] == plain["task"]["description"]
+plain_updated = call("update_task", {"task_id": plain_id, "description": "Line one\n\nLine two & <3\n\nThird", "request_key": "desc-plain-edit"})
+assert "<p>Third</p>" in plain_updated["task"]["descriptionHtml"]
+assert plain_updated["task"]["description"].endswith("Third")
+
+literal = call("create_task", {
+    "title": "MCP description literal text",
+    "description": "Use <b>literal</b> & line\nnext",
+    "description_format": "text",
+    "request_key": "desc-text",
+})
+assert literal["task"]["descriptionHtml"] == "Use &lt;b&gt;literal&lt;/b&gt; &amp; line<br>next"
+assert "&lt;b&gt;" in literal["task"]["description"] and "<b>" not in literal["task"]["description"]
+
+review_markdown = (
+    "```html\n<div>Hello</div>\n```\n\n"
+    "Use `<script>` as text\n\n"
+    "- parent\n  - child\n  - child2\n- next\n\n"
+    "[link](https://example.org/a_(b))\n\n"
+    "<u>under</u>"
+)
+review = call("create_task", {"title": "MCP description review regressions", "description": review_markdown, "request_key": "desc-review"})
+review_id = review["task_id"]
+review_html = review["task"]["descriptionHtml"]
+review_text = review["task"]["description"]
+assert '<pre><code class="language-html">&lt;div&gt;Hello&lt;/div&gt;' in review_html
+assert "<code>&lt;script&gt;</code>" in review_html
+assert "<li>parent<ul><li>child</li><li>child2</li></ul></li><li>next</li>" in review_html
+assert 'href="https://example.org/a_(b)"' in review_html
+assert "<u>under</u>" in review_html
+assert "```html\n<div>Hello</div>\n```" in review_text
+assert "Use `<script>` as text" in review_text
+assert "    - child" in review_text
+assert "[link](https://example.org/a_(b))" in review_text
+assert "<u>under</u>" in review_text
+for cycle in range(3):
+    again = call("update_task", {"task_id": review_id, "description": review_text, "request_key": f"desc-review-cycle-{cycle}"})
+    assert again["task"]["descriptionHtml"] == review_html
+    assert again["task"]["description"] == review_text
+    assert "&amp;lt;" not in again["task"]["descriptionHtml"] and "&amp;amp;" not in again["task"]["descriptionHtml"]
+for cycle in range(2):
+    again = call("update_task", {"task_id": review_id, "description": review_html, "description_format": "html", "request_key": f"desc-review-html-{cycle}"})
+    assert again["task"]["descriptionHtml"] == review_html
+    assert again["task"]["description"] == review_text
+safe_only = call("update_task", {"task_id": review_id, "description": "<p>Safe</p><script>bad()</script>", "request_key": "desc-xss"})
+assert safe_only["task"]["descriptionHtml"] == "<p>Safe</p>"
+assert "<script" not in safe_only["task"]["description"] and "<script" not in safe_only["task"]["descriptionHtml"]
 print("MCP smoke tests passed")
 
 
@@ -137,6 +195,25 @@ if os.environ.get("MCP_TEST_USER"):
     assert not tools["delete_tasks"]["annotations"]["readOnlyHint"]
     assert len(rpc("tools/list")["result"]["tools"]) == 61
     print("MCP opt-in scope issuance and tool discovery passed")
+
+    # A task edited through the real web form is read back as clean Markdown/HTML by MCP.
+    ui_title = "MCP UI rich description " + os.urandom(3).hex()
+    ui_description = '<p>UI <strong>rich</strong> &amp; <a href="https://example.com/ui">link</a></p><ul><li>One</li><li>Two</li></ul>'
+    ui_expected_html = '<p>UI <strong>rich</strong> &amp; <a href="https://example.com/ui" rel="noopener noreferrer">link</a></p><ul><li>One</li><li>Two</li></ul>'
+    form_page, _ = page("/tasks/new")
+    form_status = re.search(r'<option value="([0-9]+)" selected>', form_page).group(1)
+    page("/tasks", {"_csrf": csrf(form_page), "title": ui_title, "description": ui_description,
+                    "status_id": form_status, "priority": "medium"})
+    ui_task = next(t for t in call("list_tasks", {"query": ui_title})["tasks"] if t["title"] == ui_title)
+    assert ui_task["descriptionFormat"] == "markdown"
+    assert ui_task["descriptionHtml"] == ui_expected_html, ui_task["descriptionHtml"]
+    assert "<br>" not in ui_task["description"] and "<p>" not in ui_task["description"]
+    assert "**rich**" in ui_task["description"] and "- One" in ui_task["description"]
+    ui_updated = call("update_task", {"task_id": ui_task["id"], "description": ui_task["description"],
+                                      "request_key": "ui-mcp-desc-roundtrip"})
+    assert ui_updated["task"]["descriptionHtml"] == ui_expected_html
+    card_html, _ = page(f"/tasks/{ui_task['id']}")
+    assert '<strong>rich</strong>' in card_html and 'href="https://example.com/ui"' in card_html
 
     # Every fixture is created by this smoke test; the production API is not used.
     def fixture(label, token=write):

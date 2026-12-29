@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Views\Twig;
 use Tms\Application\DomainEventPublisher;
+use Tms\Application\TaskDescriptionConverter;
 use Tms\Application\TaskListSorter;
 use Tms\Domain\Attachment\AttachmentRecord;
 use Tms\Domain\Attachment\AttachmentRepository;
@@ -21,6 +22,7 @@ use Tms\Domain\CustomField\CustomFieldRepository;
 use Tms\Domain\CustomField\CustomFieldValueCodec;
 use Tms\Domain\CustomField\TaskCustomFieldValueRepository;
 use Tms\Domain\Discussion\DiscussionReadRepository;
+use Tms\Domain\Discussion\DiscussionRepository;
 use Tms\Domain\Project\ProjectCustomFieldRepository;
 use Tms\Domain\Project\ProjectRecord;
 use Tms\Domain\Project\ProjectStatusRepository;
@@ -37,7 +39,6 @@ use Tms\Domain\TaskType\TaskTypeRecord;
 use Tms\Domain\TaskType\TaskTypeRepository;
 use Tms\I18n\Translator;
 use Tms\Security\SessionManager;
-use Tms\Security\TaskDescriptionSanitizer;
 
 final class TaskController
 {
@@ -65,12 +66,13 @@ final class TaskController
         private readonly ProjectCustomFieldRepository $projectCustomFields,
         private readonly TeamRepository $teams,
         private readonly DiscussionReadRepository $discussionReads,
+        private readonly DiscussionRepository $discussions,
         private readonly CustomFieldRepository $customFields,
         private readonly TaskCustomFieldValueRepository $customValues,
         private readonly CustomFieldValueCodec $customValueCodec,
         private readonly TaskListSorter $taskListSorter,
         private readonly Translator $translator,
-        private readonly TaskDescriptionSanitizer $descriptionSanitizer,
+        private readonly TaskDescriptionConverter $descriptionConverter,
     ) {
     }
 
@@ -279,6 +281,87 @@ final class TaskController
     }
 
     /** @param array<string, string> $args */
+    public function show(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $userId = $this->userId();
+        $task = $this->tasks->findForUser($userId, $this->taskId($args));
+        if ($task === null) {
+            return $this->notFound($response);
+        }
+        $project = $task->projectId === null ? null : $this->projects->findForUser($userId, $task->projectId);
+        if ($task->projectId !== null && $project === null) {
+            return $this->notFound($response);
+        }
+
+        $statusMap = $this->statusMap($userId);
+        $status = $task->statusId === null ? null : ($statusMap[$task->statusId] ?? null);
+        $type = $task->typeId === null ? null : ($this->typeMap($userId)[$task->typeId] ?? null);
+        $customer = $task->customerId === null ? null : ($this->customerMap($userId)[$task->customerId] ?? null);
+        $assignee = null;
+        if ($project?->ownerTeamId !== null && $task->assigneeUserId !== null) {
+            foreach ($this->teams->listMembers($userId, $project->ownerTeamId) as $member) {
+                if ($member->userId === $task->assigneeUserId) {
+                    $assignee = $member;
+                    break;
+                }
+            }
+        }
+
+        $fields = $this->fieldsForScope($userId, $task->projectId);
+        $values = $this->customValues->listForTasks($userId, [$task->id])[$task->id] ?? [];
+        $customFields = [];
+        foreach ($fields as $field) {
+            $stored = $values[$field->id] ?? null;
+            if ($stored === null || $stored === '') {
+                $display = '';
+            } elseif ($field->type === 'checkbox') {
+                $display = $this->translator->trans($stored === '1' ? 'common.yes' : 'common.no');
+            } else {
+                $display = $this->customValueCodec->display($field, $stored);
+            }
+            $customFields[] = ['name' => $field->name, 'type' => $field->type, 'value' => $display];
+        }
+
+        $checklistItems = $this->checklists->listForTask($userId, $task->id);
+        $checklistCompleted = count(array_filter($checklistItems, static fn ($item): bool => $item->isCompleted));
+        $attachments = $this->attachments->listForTask($userId, $task->id);
+        $comments = $this->discussions->listForTask($userId, $task->id);
+        $discussionStat = $this->discussionReads->statsForTasks($userId, [$task->id])[$task->id]
+            ?? ['count' => 0, 'unread' => 0];
+        $this->discussionReads->markTaskRead($userId, $task->id);
+        $discussionNotice = $this->consumeDiscussionNotice();
+        $canModerate = $project === null
+            || $project->isPersonal()
+            || ($project->ownerTeamId !== null
+                && $this->teams->roleForUser($userId, $project->ownerTeamId) === 'lead');
+        $recurrence = $task->ownerId === $userId
+            ? $this->recurrences->findForTask($userId, $task->id)
+            : null;
+
+        return $this->view->render($response, 'tasks/show.twig', $this->commonViewData($request) + [
+            'task' => $task,
+            'project' => $project,
+            'status' => $status,
+            'type' => $type,
+            'customer' => $customer,
+            'assignee' => $assignee,
+            'custom_fields' => $customFields,
+            'checklist_items' => $checklistItems,
+            'checklist_progress' => ['total' => count($checklistItems), 'completed' => $checklistCompleted],
+            'attachments' => $attachments,
+            'recurrence' => $recurrence,
+            'priority_labels' => $this->priorityLabels(),
+            'discussion_comments' => $comments,
+            'discussion_notice' => $discussionNotice,
+            'discussion_base_url' => '/tasks/' . $task->id . '/discussion',
+            'discussion_return_to' => '/tasks/' . $task->id,
+            'discussion_current_user_id' => $userId,
+            'discussion_can_moderate' => $canModerate,
+            'discussion_stat' => $discussionStat,
+        ]);
+    }
+
+    /** @param array<string, string> $args */
     public function showJson(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $userId = $this->userId();
@@ -334,8 +417,8 @@ final class TaskController
         return $this->json($response, [
             'id' => $task->id,
             'title' => $task->title,
-            'description' => trim(strip_tags($task->description)),
-            'description_html' => $this->descriptionSanitizer->sanitize($task->description),
+            'description' => $this->descriptionConverter->toText($task->description),
+            'description_html' => $this->descriptionConverter->canonicalHtml($task->description),
             'status' => $status === null ? null : $this->translator->statusLabel($status),
             'status_id' => $task->statusId,
             'status_options' => array_map(
@@ -372,7 +455,8 @@ final class TaskController
             'discussion_enabled' => $discussionEnabled,
             'discussion_count' => $discussionStat['count'],
             'discussion_unread' => $discussionStat['unread'],
-            'discussion_url' => '/tasks/' . $task->id . '/discussion',
+            'discussion_url' => '/tasks/' . $task->id . '#discussion',
+            'view_url' => '/tasks/' . $task->id,
             'edit_url' => '/tasks/' . $task->id . '/edit',
             'history_url' => '/tasks/' . $task->id . '/history',
             'quick_update_url' => '/api/tasks/' . $task->id . '/quick-edit',
@@ -397,7 +481,14 @@ final class TaskController
                 throw new DomainException($this->translator->trans('validation.task_status_required'));
             }
             $this->assertStatusForScope($userId, $statusId, $task->projectId);
-            $description = is_string($body['description'] ?? null) ? (string) $body['description'] : '';
+            $descriptionRaw = is_string($body['description'] ?? null) ? (string) $body['description'] : '';
+            $descriptionFormat = is_string($body['description_format'] ?? null)
+                ? (string) $body['description_format']
+                : TaskDescriptionConverter::FORMAT_HTML;
+            if (!in_array($descriptionFormat, TaskDescriptionConverter::FORMATS, true)) {
+                throw new DomainException($this->translator->trans('validation.task_description_format'));
+            }
+            $description = $this->descriptionConverter->fromFormat($descriptionRaw, $descriptionFormat);
             $deadline = $this->normalizeDeadline($body['deadline'] ?? null);
             $scheduledAt = $this->normalizeScheduledAt($body['scheduled_at'] ?? null);
 
@@ -667,7 +758,7 @@ final class TaskController
                 $this->events->taskCreated($userId, $created);
             }
 
-            return $response->withHeader('Location', '/tasks/' . $taskId . '/edit')->withStatus(302);
+            return $response->withHeader('Location', '/tasks/' . $taskId)->withStatus(302);
         } catch (DomainException $error) {
             return $this->renderForm($request, $response, $body, $error->getMessage(), null, 422);
         }
@@ -720,7 +811,7 @@ final class TaskController
                 $this->events->taskChanged($userId, $task, $updated);
             }
 
-            return $response->withHeader('Location', '/tasks')->withStatus(302);
+            return $response->withHeader('Location', '/tasks/' . $taskId)->withStatus(302);
         } catch (DomainException $error) {
             return $this->renderForm($request, $response, $body, $error->getMessage(), $task, 422);
         }
@@ -1716,6 +1807,19 @@ final class TaskController
     {
         $token = $request->getAttribute('csrf_token');
         return is_string($token) ? $token : '';
+    }
+
+    /** @return array{kind:string,message:string}|null */
+    private function consumeDiscussionNotice(): ?array
+    {
+        $notice = $_SESSION['_discussion_notice'] ?? null;
+        unset($_SESSION['_discussion_notice']);
+        if (!is_array($notice)
+            || !is_string($notice['kind'] ?? null)
+            || !is_string($notice['message'] ?? null)) {
+            return null;
+        }
+        return ['kind' => $notice['kind'], 'message' => $notice['message']];
     }
 
     private function notFound(ResponseInterface $response): ResponseInterface

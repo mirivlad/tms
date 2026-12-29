@@ -163,7 +163,7 @@ final class TaskEventNotificationConsumerTest extends TestCase
         self::assertSame(1, $this->notifications->countUnreadForUser(2));
         $notification = $this->notifications->listForUser(2)[0];
         self::assertSame('task_reassigned', $notification->notificationType);
-        self::assertSame('/tasks/100/edit', $notification->targetUrl);
+        self::assertSame('/tasks/100', $notification->targetUrl);
         self::assertCount(1, $this->email->messages);
         self::assertSame('assignee-delivery@example.test', $this->email->messages[0]['to']);
         self::assertSame(0, $this->notifications->countUnreadForUser(3));

@@ -76,6 +76,7 @@ final class DiscussionController
         array $args,
     ): ResponseInterface {
         return $this->delete(
+            $request,
             $response,
             projectId: $this->id($args, 'projectId'),
             taskId: null,
@@ -135,6 +136,7 @@ final class DiscussionController
         array $args,
     ): ResponseInterface {
         return $this->delete(
+            $request,
             $response,
             projectId: null,
             taskId: $this->id($args, 'taskId'),
@@ -183,7 +185,7 @@ final class DiscussionController
             $this->notice('error', $this->errorKey($error));
         }
 
-        return $this->redirect($response, $projectId, $taskId);
+        return $this->redirect($request, $response, $projectId, $taskId);
     }
 
     private function update(
@@ -216,10 +218,11 @@ final class DiscussionController
             $this->notice('error', $this->errorKey($error));
         }
 
-        return $this->redirect($response, $projectId, $taskId);
+        return $this->redirect($request, $response, $projectId, $taskId);
     }
 
     private function delete(
+        ServerRequestInterface $request,
         ResponseInterface $response,
         ?int $projectId,
         ?int $taskId,
@@ -238,7 +241,7 @@ final class DiscussionController
         }
 
         $this->notice($deleted ? 'success' : 'error', $deleted ? 'discussions.deleted' : 'discussions.unavailable');
-        return $this->redirect($response, $projectId, $taskId);
+        return $this->redirect($request, $response, $projectId, $taskId);
     }
 
     private function errorKey(DomainException $error): string
@@ -262,13 +265,25 @@ final class DiscussionController
     }
 
     private function redirect(
+        ServerRequestInterface $request,
         ResponseInterface $response,
         ?int $projectId,
         ?int $taskId,
     ): ResponseInterface {
-        $location = $projectId !== null
-            ? '/projects/' . $projectId . '/discussion#discussion'
-            : '/tasks/' . (int) $taskId . '/discussion#discussion';
+        if ($projectId !== null) {
+            $location = '/projects/' . $projectId . '/discussion#discussion';
+            return $response->withHeader('Location', $location)->withStatus(302);
+        }
+        $id = (int) $taskId;
+        $body = $this->body($request);
+        $returnTo = is_string($body['return_to'] ?? null) ? (string) $body['return_to'] : '';
+        if ($returnTo === '/tasks/' . $id) {
+            $location = '/tasks/' . $id . '#discussion';
+        } elseif ($returnTo === '/tasks/' . $id . '/discussion') {
+            $location = '/tasks/' . $id . '/discussion#discussion';
+        } else {
+            $location = '/tasks/' . $id . '/discussion#discussion';
+        }
         return $response->withHeader('Location', $location)->withStatus(302);
     }
 

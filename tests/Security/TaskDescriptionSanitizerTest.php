@@ -91,4 +91,49 @@ final class TaskDescriptionSanitizerTest extends TestCase
     {
         self::assertSame('', $this->sanitizer->sanitize("  \n  "));
     }
+
+    public function testNormalizesLegacyBrAndNewlinesIdempotently(): void
+    {
+        $legacy = 'Line1<br />' . "\n" . '<br />' . "\n" . 'Line2';
+
+        $result = $this->sanitizer->sanitize($legacy);
+
+        self::assertSame('Line1<br><br>Line2', $result);
+        self::assertSame($result, $this->sanitizer->sanitize($result));
+        self::assertStringNotContainsString("\n", $result);
+    }
+
+    public function testNormalizesPlainTextLineBreaksAndBlockWrappers(): void
+    {
+        self::assertSame('One<br>Two', $this->sanitizer->sanitize("One\nTwo"));
+        self::assertSame('line1<br>line2<br>line3', $this->sanitizer->sanitize('line1<div>line2</div><div>line3</div>'));
+        self::assertSame(
+            "<pre><code>a\nb &amp; c</code></pre>",
+            $this->sanitizer->sanitize("<pre><code>a\nb &amp; c</code></pre>"),
+        );
+    }
+
+    public function testPreservesUnderlineAndOnlySafeCodeLanguageClass(): void
+    {
+        $result = $this->sanitizer->sanitize(
+            '<p><u onclick="alert(1)">under</u> <code class="language-html other">x</code></p>',
+        );
+
+        self::assertSame('<p><u>under</u> <code class="language-html">x</code></p>', $result);
+        self::assertSame(
+            '<p><code>x</code></p>',
+            $this->sanitizer->sanitize('<p><code class="evil language-">x</code></p>'),
+        );
+    }
+
+    public function testNormalizationIsIdempotentForRichContent(): void
+    {
+        $html = '<p>One<br />' . "\n" . 'Two</p><ul><li>Item</li></ul><pre><code>a' . "\n" . 'b</code></pre>';
+
+        $first = $this->sanitizer->sanitize($html);
+        $second = $this->sanitizer->sanitize($first);
+
+        self::assertSame('<p>One<br>Two</p><ul><li>Item</li></ul><pre><code>a' . "\n" . 'b</code></pre>', $first);
+        self::assertSame($first, $second);
+    }
 }

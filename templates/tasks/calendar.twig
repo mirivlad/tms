@@ -42,7 +42,7 @@
                         <div class="calendar-task-list">
                             {% for event in day.events|slice(0, 3) %}
                                 {% set task = event.task %}
-                                <a class="calendar-task calendar-event-{{ event.kind }} priority-border-{{ task.priority }}" href="/tasks/{{ task.id }}/edit" data-task-preview="{{ task.id }}" title="{{ task.title }}">
+                                <a class="calendar-task calendar-event-{{ event.kind }} priority-border-{{ task.priority }}" href="/tasks/{{ task.id }}" title="{{ task.title }}">
                                     <span class="status-dot" style="--status-color: {{ status_map[task.statusId].color|default('var(--status-neutral)') }}"></span>
                                     <span class="calendar-task-text">
                                         <strong>{{ task.title }}</strong>

@@ -15,7 +15,7 @@ use Tms\Domain\Status\StatusRepository;
 use Tms\Domain\Task\TaskRepository;
 use Tms\I18n\Translator;
 use Tms\Security\SessionManager;
-use Tms\Security\TaskDescriptionSanitizer;
+use Tms\Application\TaskDescriptionConverter;
 
 final class QuickTaskController
 {
@@ -26,7 +26,7 @@ final class QuickTaskController
         private readonly StatusRepository $statuses,
         private readonly ProjectRepository $projects,
         private readonly ProjectStatusRepository $projectStatuses,
-        private readonly TaskDescriptionSanitizer $sanitizer,
+        private readonly TaskDescriptionConverter $descriptionConverter,
         private readonly Translator $translator,
     ) {
     }
@@ -58,11 +58,7 @@ final class QuickTaskController
             $scheduledAt = $this->normalizeDateTime($body['scheduled_at'] ?? null, 'validation.scheduled_at_invalid');
             $safeDescription = $description === ''
                 ? ''
-                : $this->sanitizer->sanitize(nl2br(htmlspecialchars(
-                    $description,
-                    ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5,
-                    'UTF-8',
-                ), false));
+                : $this->descriptionConverter->fromText($description);
 
             $taskId = $this->tasks->createForUser(
                 $userId,
