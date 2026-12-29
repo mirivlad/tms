@@ -1,0 +1,15 @@
+<form class="discussion-compose" method="post" action="{{ discussion_base_url }}" data-discussion-form>
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">{% if discussion_return_to is defined and discussion_return_to %}<input type="hidden" name="return_to" value="{{ discussion_return_to }}">{% endif %}
+    <div class="discussion-composer discussion-editor" data-discussion-editor data-link-prompt="{{ t('discussions.link_prompt') }}">
+        <textarea class="discussion-source" name="body" rows="4" maxlength="20000" placeholder="{{ t('discussions.body_placeholder') }}"></textarea>
+        <div class="discussion-surface" contenteditable="true" role="textbox" aria-multiline="true"
+             data-placeholder="{{ t('discussions.body_placeholder') }}" hidden></div>
+        <div class="discussion-composer-footer">
+            {% include 'discussions/_toolbar.twig' %}
+            <div class="discussion-compose-actions">
+                <span class="field-help">{{ t('discussions.mention_help') }}</span>
+                <button class="compact" type="submit">{{ t('discussions.post') }}</button>
+            </div>
+        </div>
+    </div>
+</form>

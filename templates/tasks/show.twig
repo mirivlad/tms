@@ -55,6 +55,102 @@
                 {% endif %}
             </section>
 
+            <section class="content-card task-view-checklist" id="checklist">
+                <div class="section-heading">
+                    <div>
+                        <h2>{{ t('checklist.title') }}</h2>
+                        <p class="muted">{{ t('checklist.help') }}</p>
+                    </div>
+                    {% if checklist_progress.total > 0 %}
+                        <span class="checklist-progress">{{ t('checklist.progress', {
+                            'completed': checklist_progress.completed,
+                            'total': checklist_progress.total
+                        }) }}</span>
+                    {% endif %}
+                </div>
+                {% if checklist_items is empty %}
+                    <p class="muted checklist-empty">{{ t('checklist.empty') }}</p>
+                {% else %}
+                    <ul class="task-view-checklist-list">
+                        {% for item in checklist_items %}
+                            <li class="task-view-checklist-row {{ item.isCompleted ? 'is-completed' : '' }}">
+                                <form method="post" action="/tasks/{{ task.id }}/checklist/{{ item.id }}/toggle">
+                                    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                                    <input type="hidden" name="return_to" value="/tasks/{{ task.id }}">
+                                    <button type="submit" class="checklist-toggle secondary compact"
+                                            title="{{ item.isCompleted ? t('checklist.reopen') : t('checklist.complete') }}"
+                                            aria-label="{{ item.isCompleted ? t('checklist.reopen') : t('checklist.complete') }}">
+                                        {{ item.isCompleted ? '✓' : '○' }}
+                                    </button>
+                                </form>
+                                <span>{{ item.text }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </section>
+
+            <section class="content-card task-view-attachments" id="attachments">
+                <div class="section-heading">
+                    <div>
+                        <h2>{{ t('attachments.title') }}</h2>
+                        <p class="muted">{{ t('task_view.attachments_help') }}</p>
+                    </div>
+                </div>
+                {% if attachments is empty %}
+                    <p class="muted attachment-empty">{{ t('attachments.empty') }}</p>
+                {% else %}
+                    <div class="attachment-list">
+                        {% for attachment in attachments %}
+                            <div class="attachment-row">
+                                <div class="attachment-details">
+                                    <a class="text-link attachment-name" href="/tasks/{{ task.id }}/attachments/{{ attachment.id }}">{{ attachment.originalName }}</a>
+                                    <span class="muted attachment-meta">
+                                        {% if attachment.fileSize >= 1048576 %}
+                                            {{ (attachment.fileSize / 1048576)|number_format(1, '.', ' ') }} MiB
+                                        {% else %}
+                                            {{ (attachment.fileSize / 1024)|number_format(1, '.', ' ') }} KiB
+                                        {% endif %}
+                                        · {{ format_database_datetime(attachment.createdAt) }}
+                                    </span>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+
+            {% if recurrence %}
+                <section class="content-card task-view-recurrence" id="recurrence">
+                    <div class="section-heading">
+                        <div>
+                            <h2>{{ t('recurrence.title') }}</h2>
+                            <p class="muted">{{ t('recurrence.help') }}</p>
+                        </div>
+                        <span class="status-badge">{{ recurrence.isActive ? t('recurrence.active') : t('recurrence.paused') }}</span>
+                    </div>
+                    <dl class="task-view-facts-grid">
+                        <div class="task-view-fact">
+                            <dt>{{ t('recurrence.mode') }}</dt>
+                            <dd>{{ t('recurrence.mode.' ~ recurrence.mode) }}</dd>
+                        </div>
+                        <div class="task-view-fact">
+                            <dt>{{ t('recurrence.next') }}</dt>
+                            <dd>{{ recurrence.nextDeadline ?: t('recurrence.after_completion_waiting') }}</dd>
+                        </div>
+                        <div class="task-view-fact">
+                            <dt>{{ t('recurrence.generated') }}</dt>
+                            <dd>{{ recurrence.sequence }}</dd>
+                        </div>
+                    </dl>
+                    <div class="task-view-recurrence-actions">
+                        <a class="text-link" href="/tasks/{{ task.id }}/edit#recurrence">{{ t('common.edit') }}</a>
+                    </div>
+                </section>
+            {% endif %}
+        </main>
+
+        <aside class="task-view-side">
             <section class="content-card task-view-facts">
                 <div class="section-heading">
                     <h2>{{ t('task_view.details') }}</h2>
@@ -100,116 +196,20 @@
                     {% endfor %}
                 </dl>
             </section>
-        </main>
-
-        <aside class="task-view-side">
-            <section class="content-card task-view-discussion" id="discussion">
-                <div class="section-heading task-view-section-heading">
-                    <div>
-                        <h2>{{ t('discussions.title') }}</h2>
-                        <p class="muted">{{ tp('discussions.message_count', discussion_stat.count) }}</p>
-                    </div>
-                </div>
-                {% include 'discussions/thread.twig' %}
-            </section>
         </aside>
     </div>
 
-    <div class="task-view-support">
-        <section class="content-card task-view-checklist" id="checklist">
-            <div class="section-heading">
-                <div>
-                    <h2>{{ t('checklist.title') }}</h2>
-                    <p class="muted">{{ t('checklist.help') }}</p>
-                </div>
-                {% if checklist_progress.total > 0 %}
-                    <span class="checklist-progress">{{ t('checklist.progress', {
-                        'completed': checklist_progress.completed,
-                        'total': checklist_progress.total
-                    }) }}</span>
-                {% endif %}
+    <section class="content-card task-view-discussion" id="discussion">
+        <div class="section-heading task-view-section-heading">
+            <div>
+                <h2>{{ t('discussions.title') }}</h2>
+                <p class="muted">{{ tp('discussions.message_count', discussion_stat.count) }}</p>
             </div>
-            {% if checklist_items is empty %}
-                <p class="muted checklist-empty">{{ t('checklist.empty') }}</p>
-            {% else %}
-                <ul class="task-view-checklist-list">
-                    {% for item in checklist_items %}
-                        <li class="task-view-checklist-row {{ item.isCompleted ? 'is-completed' : '' }}">
-                            <form method="post" action="/tasks/{{ task.id }}/checklist/{{ item.id }}/toggle">
-                                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                                <input type="hidden" name="return_to" value="/tasks/{{ task.id }}">
-                                <button type="submit" class="checklist-toggle secondary compact"
-                                        title="{{ item.isCompleted ? t('checklist.reopen') : t('checklist.complete') }}"
-                                        aria-label="{{ item.isCompleted ? t('checklist.reopen') : t('checklist.complete') }}">
-                                    {{ item.isCompleted ? '✓' : '○' }}
-                                </button>
-                            </form>
-                            <span>{{ item.text }}</span>
-                        </li>
-                    {% endfor %}
-                </ul>
-            {% endif %}
-        </section>
+        </div>
+        {% set discussion_compose_after = true %}
+        {% include 'discussions/thread.twig' %}
+    </section>
 
-        <section class="content-card task-view-attachments" id="attachments">
-            <div class="section-heading">
-                <div>
-                    <h2>{{ t('attachments.title') }}</h2>
-                    <p class="muted">{{ t('task_view.attachments_help') }}</p>
-                </div>
-            </div>
-            {% if attachments is empty %}
-                <p class="muted attachment-empty">{{ t('attachments.empty') }}</p>
-            {% else %}
-                <div class="attachment-list">
-                    {% for attachment in attachments %}
-                        <div class="attachment-row">
-                            <div class="attachment-details">
-                                <a class="text-link attachment-name" href="/tasks/{{ task.id }}/attachments/{{ attachment.id }}">{{ attachment.originalName }}</a>
-                                <span class="muted attachment-meta">
-                                    {% if attachment.fileSize >= 1048576 %}
-                                        {{ (attachment.fileSize / 1048576)|number_format(1, '.', ' ') }} MiB
-                                    {% else %}
-                                        {{ (attachment.fileSize / 1024)|number_format(1, '.', ' ') }} KiB
-                                    {% endif %}
-                                    · {{ format_database_datetime(attachment.createdAt) }}
-                                </span>
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-            {% endif %}
-        </section>
-
-        {% if recurrence %}
-            <section class="content-card task-view-recurrence" id="recurrence">
-                <div class="section-heading">
-                    <div>
-                        <h2>{{ t('recurrence.title') }}</h2>
-                        <p class="muted">{{ t('recurrence.help') }}</p>
-                    </div>
-                    <span class="status-badge">{{ recurrence.isActive ? t('recurrence.active') : t('recurrence.paused') }}</span>
-                </div>
-                <dl class="task-view-facts-grid">
-                    <div class="task-view-fact">
-                        <dt>{{ t('recurrence.mode') }}</dt>
-                        <dd>{{ t('recurrence.mode.' ~ recurrence.mode) }}</dd>
-                    </div>
-                    <div class="task-view-fact">
-                        <dt>{{ t('recurrence.next') }}</dt>
-                        <dd>{{ recurrence.nextDeadline ?: t('recurrence.after_completion_waiting') }}</dd>
-                    </div>
-                    <div class="task-view-fact">
-                        <dt>{{ t('recurrence.generated') }}</dt>
-                        <dd>{{ recurrence.sequence }}</dd>
-                    </div>
-                </dl>
-                <div class="task-view-recurrence-actions">
-                    <a class="text-link" href="/tasks/{{ task.id }}/edit#recurrence">{{ t('common.edit') }}</a>
-                </div>
-            </section>
-        {% endif %}
-    </div>
 </div>
 {% endblock %}
 

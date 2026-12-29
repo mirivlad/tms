@@ -40,6 +40,31 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         assert.equal(itemResponse.status(),302);
         const itemResponse2 = await page.request.post('/tasks/'+taskId+'/checklist', {form:{_csrf:csrf,text:'Another entry'},maxRedirects:0});
         assert.equal(itemResponse2.status(),302);
+        const layoutTitle = 'UIUX card layout ' + suffix;
+        const layoutId = await create(layoutTitle,{project_id:projectId,description:'Short description for the card layout scenario'});
+        const layoutChecklist = await page.request.post('/tasks/'+layoutId+'/checklist', {form:{_csrf:csrf,text:'Layout checklist item'},maxRedirects:0});
+        assert.equal(layoutChecklist.status(),302);
+        const layoutAttachment = await page.request.post('/tasks/'+layoutId+'/attachments', {
+            multipart:{
+                _csrf:csrf,
+                'attachments[]':{
+                    name:'layout-attachment-with-a-very-long-file-name-for-wrapping-check.txt',
+                    mimeType:'text/plain',
+                    buffer:Buffer.from('card layout attachment\n'),
+                },
+            },
+            maxRedirects:0,
+        });
+        assert.equal(layoutAttachment.status(),302);
+        const longLayoutUrl = 'https://example.com/' + 'layout-segment-'.repeat(24) + 'end';
+        const longLayoutComment = '<p>' + 'Long layout discussion text that must not stretch the task columns. '.repeat(35) + '</p>'
+            + '<p><a href="' + longLayoutUrl + '">' + longLayoutUrl + '</a></p>'
+            + '<p>' + 'x'.repeat(500) + '</p>';
+        const layoutComment = await page.request.post('/tasks/'+layoutId+'/discussion', {
+            form:{_csrf:csrf,return_to:'/tasks/'+layoutId,body:longLayoutComment},
+            maxRedirects:0,
+        });
+        assert.equal(layoutComment.status(),302);
         const taskData = await (await page.request.get('/api/tasks/'+taskId)).json();
         const originalStatus = taskData.status_id;
         const secondStatus = taskData.status_options.find(status => status.id !== originalStatus).id;
@@ -118,6 +143,65 @@ assert.ok(password, 'Set UIUX_TEST_PASSWORD for a dedicated test user');
         assert.equal(await page.locator('.task-view-checklist-row').count(),0);
         const refreshedTask = await (await page.request.get('/api/tasks/'+taskId)).json();
         assert.equal(refreshedTask.checklist_progress.completed,1);
+
+        // Task card layout: 70/30 columns, independent details height, full-width discussion below,
+        // comments before the composer and a single-column mobile order.
+        await page.goto('/tasks/'+layoutId);
+        await page.locator('[data-task-view][data-task-id="'+layoutId+'"]').waitFor();
+        const cardBoxes = () => page.evaluate(() => {
+            const box = (selector) => {
+                const element = document.querySelector(selector);
+                if (!element) return null;
+                const rect = element.getBoundingClientRect();
+                return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,right:rect.right,bottom:rect.bottom};
+            };
+            const pageBox = box('.task-view-page');
+            return {
+                page:pageBox,
+                header:box('.task-view-header'),
+                grid:box('.task-view-grid'),
+                main:box('.task-view-main'),
+                side:box('.task-view-side'),
+                description:box('.task-view-description'),
+                facts:box('.task-view-facts'),
+                checklist:box('.task-view-checklist'),
+                attachments:box('.task-view-attachments'),
+                discussion:box('.task-view-discussion'),
+                panel:box('.task-view-discussion > .discussion-panel'),
+                thread:box('.task-view-discussion .discussion-thread'),
+                compose:box('.task-view-discussion > .discussion-panel > .discussion-compose'),
+                footer:box('.task-view-discussion > .discussion-panel > .discussion-compose .discussion-composer-footer'),
+                toolbar:box('.task-view-discussion > .discussion-panel > .discussion-compose .discussion-toolbar'),
+            };
+        });
+        const desktop = await cardBoxes();
+        assert.ok(desktop.description && desktop.facts && desktop.checklist && desktop.attachments && desktop.discussion);
+        assert.ok(Math.abs(desktop.description.y-desktop.facts.y)<2,'Task card description and details must align at the top');
+        assert.ok(desktop.description.x < desktop.facts.x && desktop.description.right <= desktop.facts.x,'Task card must have two separate columns');
+        const leftRatio = desktop.main.width / desktop.page.width;
+        assert.ok(leftRatio>0.65 && leftRatio<0.75,'Task card columns must be roughly 70/30, got '+leftRatio);
+        assert.ok(desktop.description.y < desktop.checklist.y && desktop.checklist.y < desktop.attachments.y,'Left task card column order is description, checklist, attachments');
+        assert.ok(desktop.facts.height < desktop.grid.height-1,'Task details card must not stretch to the column height');
+        assert.ok(desktop.discussion.y >= Math.max(desktop.main.bottom,desktop.side.bottom)-1,'Task discussion must start below both columns');
+        assert.ok(Math.abs(desktop.discussion.width-desktop.page.width)<2,'Task discussion must span the card width');
+        assert.ok(desktop.thread.y < desktop.compose.y,'Task card comments must precede the comment form');
+        assert.ok(desktop.checklist.y-desktop.description.bottom<25,'Checklist must not be pushed down by discussion length');
+        assert.ok(desktop.footer.x>=desktop.panel.x && desktop.footer.right<=desktop.panel.right+1,'Composer footer must fit its panel');
+        assert.ok(desktop.toolbar.x>=desktop.footer.x && desktop.toolbar.right<=desktop.footer.right+1,'Formatting toolbar must fit the composer width');
+        assert.ok(await page.locator('.task-view-discussion > .discussion-panel > .discussion-compose .discussion-composer-footer').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Composer footer overflows desktop');
+        assert.ok(await page.locator('.task-view-discussion .discussion-panel').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Task discussion panel overflows desktop');
+        await page.setViewportSize({width:390,height:900});
+        const mobile = await cardBoxes();
+        assert.ok(mobile.description.y < mobile.facts.y && mobile.facts.y < mobile.checklist.y && mobile.checklist.y < mobile.attachments.y && mobile.attachments.y < mobile.discussion.y,'Mobile task card order must be description, details, checklist, attachments, discussion');
+        for (const selector of ['.task-view-page','.task-view-description','.task-view-facts','.task-view-checklist','.task-view-attachments','.task-view-discussion','.task-view-discussion > .discussion-panel']) {
+            assert.ok(await page.locator(selector).evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Mobile task card overflow in '+selector);
+        }
+        assert.ok(await page.locator('.task-view-discussion > .discussion-panel > .discussion-compose .discussion-composer-footer').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Mobile composer footer overflows');
+        assert.ok(await page.locator('.task-view-discussion > .discussion-panel > .discussion-compose .discussion-toolbar').evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Mobile formatting toolbar overflows');
+        assert.ok(mobile.toolbar.x>=mobile.footer.x && mobile.toolbar.right<=mobile.footer.right+1,'Mobile formatting toolbar overflows');
+        await page.setViewportSize({width:1278,height:900});
+        const layoutDelete = await page.request.post('/tasks/'+layoutId+'/delete', {form:{_csrf:csrf}, maxRedirects:0});
+        assert.equal(layoutDelete.status(),302);
 
         await page.goto('/tasks?project=none');
         assert.equal(await page.locator('.task-title[href="/tasks/'+taskId+'"]').count(),0);
