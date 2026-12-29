@@ -142,6 +142,7 @@ jobs:
           - redesigned discussion workspaces with a compact integrated composer, flatter message hierarchy, reply rails and a desktop task-discussion sidebar;
           - discussion counters and unread indicators on task/project surfaces with per-user, per-team read cursors;
           - project/task discussions with shallow replies, @mentions and canonical in-app notifications;
+          - personal project, task and standalone task discussions with formatting, MCP pagination and owner-scoped history across ownership transfers;
           - collaboration ACL hardening and a tested v0.1.4-to-v0.2.0 database upgrade path;
           - per-user timezone, notification preferences and six interface theme modes;
           - Projects and Teams available directly from the primary desktop navigation, with notifications, invitations and application settings grouped inside the user menu;

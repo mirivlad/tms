@@ -97,7 +97,7 @@ Set `APP_URL` to the public browser URL, not the Docker service name.
 
 Create a Stack from `compose.portainer.yaml` or paste its contents. Define `APP_URL`, `APP_TIMEZONE`, `APP_LOCALE`, `DB_PASS`, `SESSION_SECURE` and optionally `TMS_PORT` in the Stack environment.
 
-The file is pinned to `ghcr.io/mirivlad/tms:v0.2.7`. Set `TMS_IMAGE` only when you deliberately want another version, `latest`, `edge`, or an immutable `sha-*` build.
+The file is pinned to `ghcr.io/mirivlad/tms:v0.7.0`. Set `TMS_IMAGE` only when you deliberately want another version, `latest`, `edge`, or an immutable `sha-*` build.
 
 After deployment, open the `app` container console and run `php bin/create-admin.php ...` for the first account.
 
@@ -142,6 +142,10 @@ Application rollback is done by restoring the previous image tag. Database migra
 ## Native installation
 
 Native development is supported, but Docker/Apache is the reference runtime. Run `php bin/recurring.php` and `php bin/notify.php` on the same short schedule (for example once per minute) using cron or a systemd timer. Run `php bin/webhooks.php` on a short schedule when outbound webhooks are configured. Run `php bin/telegram-poll.php` as a supervised long-lived process when Long polling is selected. Run only one Telegram polling worker and one webhook worker per database; recurrence generation itself is transactionally locked and safe across scheduler retries.
+
+### Minor release 0.7.0
+
+This feature release enables the existing discussions for personal projects, their tasks and standalone personal tasks in the web UI, REST endpoints and MCP tools, including replies, formatting, pagination and owner-only access. Personal discussion history stays bound to its original owner across personal/team ownership transfers while team permissions remain unchanged. The release also includes refreshed Guzzle, Slim, Twig and phpdotenv patch versions for current security advisories. No database migration is required. Use `ghcr.io/mirivlad/tms:v0.7.0` when pinning the stable image; update all TMS application and worker services together.
 
 ### Patch release 0.6.8
 

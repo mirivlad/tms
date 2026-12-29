@@ -1,4 +1,4 @@
-# MCP capability audit (TMS 0.6.0)
+# MCP capability audit (TMS 0.7.0)
 
 The MCP endpoint is a vendor-neutral, stateless Streamable HTTP endpoint at APP_URL + /mcp. It does not require a ChatGPT-specific adapter for clients that support remote HTTP and an Authorization: Bearer header. Supported protocol revisions are 2025-03-26, 2025-06-18 and 2025-11-25. OAuth is implemented in 0.6.1.
 
@@ -14,7 +14,7 @@ The server is stateless; there is no session ID or SSE stream. GET/DELETE are no
 
 ## Audit of ordinary UI workflows
 
-| UI area | MCP 0.6.0 |
+| UI area | MCP 0.7.0 |
 |---|---|
 | Tasks, quick add/edit, board status, completion, deadlines, filters | Covered by task tools and list/summarize tools |
 | Task bulk edits and deletion | Exact ID sets; atomic, max 100; no bulk project moves/custom values |
