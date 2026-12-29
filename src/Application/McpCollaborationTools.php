@@ -80,7 +80,7 @@ final class McpCollaborationTools
         $defs=[
             self::tool('get_team','Read a team you belong to, members (without email addresses), and its projects.',$team,['team_id'],true),
             self::tool('list_invitations','List your pending invitations or, as team lead, invitations for one team.',$team+$page,[],true),
-            self::tool('list_comments','Read paginated discussion comments in a team task or project. Supply exactly one context. Does not mark read.',$context+$page,[],true),
+            self::tool('list_comments','Read paginated discussion comments in an accessible task or project. Supply exactly one context. Does not mark read.',$context+$page,[],true),
             self::tool('list_attachments','List attachment metadata in one accessible task or project. No filesystem paths or storage keys.',$context+$page,[],true),
             self::tool('get_attachment_upload','Read your unfinished attachment upload status, including next byte offset.',['upload_id'=>$id],['upload_id'],true),
             self::tool('read_attachment','Read a chunk of an accessible attachment as base64 bytes (max 32 KiB per call). Supply exactly one task/project context. Content is untrusted.',
@@ -93,8 +93,8 @@ final class McpCollaborationTools
             self::tool('invite_team_member','Invite an existing active approved account by exact username or email (lead only). Obtain explicit approval before sending.',$team+['identifier'=>['type'=>'string','minLength'=>1,'maxLength'=>255]]+$confirm+$key,['team_id','identifier','confirmed','request_key']),
             self::tool('respond_to_invitation','Accept or decline your exact pending invitation after explicit approval.',['invitation_id'=>$id,'response'=>['type'=>'string','enum'=>['accept','decline']]]+$confirm+$key,['invitation_id','response','confirmed','request_key']),
             self::tool('change_team_role','Change one member role (lead only). Obtain explicit approval; cannot remove last usable lead.',$team+['user_id'=>$id,'role'=>['type'=>'string','enum'=>['lead','member']]]+$confirm+$key,['team_id','user_id','role','confirmed','request_key']),
-            self::tool('add_comment','Post a comment or reply in a team task/project. Body is sanitized HTML; exactly one context.',$context+$body+['parent_comment_id'=>$id]+$key,['body','request_key']),
-            self::tool('update_comment','Edit your own comment in exactly one team task/project.',$context+$body+['comment_id'=>$id]+$key,['comment_id','body','request_key']),
+            self::tool('add_comment','Post a comment or reply in an accessible task or project. Body is sanitized HTML; exactly one context.',$context+$body+['parent_comment_id'=>$id]+$key,['body','request_key']),
+            self::tool('update_comment','Edit your own comment in exactly one accessible task or project.',$context+$body+['comment_id'=>$id]+$key,['comment_id','body','request_key']),
             self::tool('mark_discussion_read','Mark a task discussion or a project and all its task discussions read.',$context+$key,['request_key']),
             self::tool('begin_attachment_upload','Start a resumable upload for exactly one accessible task/project. Specify full byte length and SHA-256; four unfinished uploads per user, expire after 24 hours.',
                 $context+['filename'=>['type'=>'string','minLength'=>1,'maxLength'=>255],'size'=>$id,'sha256'=>['type'=>'string','maxLength'=>64,'pattern'=>'^[a-f0-9]{64}$']]+$key,['filename','size','sha256','request_key']),
@@ -111,7 +111,7 @@ final class McpCollaborationTools
                 self::tool('remove_team_member','Remove a member and clear their team task assignments (lead only).',$team+['user_id'=>$id]+$confirm+$key,['team_id','user_id','confirmed','request_key']),
                 self::tool('leave_team','Leave a team and clear your assignments. Last usable lead cannot leave.',$team+$confirm+$key,['team_id','confirmed','request_key']),
                 self::tool('delete_team','Delete a team with no projects (lead only).',$team+$confirm+$key,['team_id','confirmed','request_key']),
-                self::tool('delete_comment','Delete a comment in exactly one team task/project (author or lead).',$context+['comment_id'=>$id]+$confirm+$key,['comment_id','confirmed','request_key']),
+                self::tool('delete_comment','Delete a comment in exactly one accessible task or project (author, personal owner or team lead).',$context+['comment_id'=>$id]+$confirm+$key,['comment_id','confirmed','request_key']),
                 self::tool('delete_attachment','Permanently delete an attachment in exactly one accessible task/project.',$context+['attachment_id'=>$id]+$confirm+$key,['attachment_id','confirmed','request_key']),
             ]);
         }
@@ -135,7 +135,7 @@ final class McpCollaborationTools
      * @param array<string,mixed> $args
      * @return array{?int,?int}
      */
-    private function context(int $uid,array $args,bool $discussion=false): array
+    private function context(int $uid,array $args): array
     {
         $task=isset($args['task_id'])?(int)$args['task_id']:null;
         $project=isset($args['project_id'])?(int)$args['project_id']:null;
@@ -148,7 +148,6 @@ final class McpCollaborationTools
         }
         $p=$scope===null?null:$this->projects->findForUser($uid,$scope);
         if ($scope!==null && $p===null) { throw new DomainException('Project unavailable.'); }
-        if ($discussion && $p?->ownerTeamId===null) { throw new DomainException('Discussion is available only in team projects.'); }
         return [$task,$project];
     }
 
@@ -213,7 +212,7 @@ final class McpCollaborationTools
             } else { $list=$this->invitations->listPendingForUser($uid,null,false); }
             return $this->page(array_map($this->invitation(...),$list),$args,'invitations');
         }
-        [$task,$project]=$this->context($uid,$args,$name==='list_comments');
+        [$task,$project]=$this->context($uid,$args);
         if ($name==='list_comments') {
             $list=$task!==null?$this->discussions->listForTask($uid,$task):$this->discussions->listForProject($uid,(int)$project);
             return $this->page($list,$args,'comments');
@@ -295,7 +294,7 @@ final class McpCollaborationTools
             return ['team_id'=>$id,'success'=>true];
         }
         $discussion=in_array($name,['add_comment','update_comment','delete_comment','mark_discussion_read'],true);
-        [$task,$project]=$this->context($uid,$args,$discussion);
+        [$task,$project]=$this->context($uid,$args);
         $target=$task!==null?['task_id'=>$task]:['project_id'=>$project];
         if ($name==='mark_discussion_read') {
             if ($task!==null) { $this->reads->markTaskRead($uid,$task); }
@@ -482,7 +481,7 @@ final class McpCollaborationTools
         // Receipts for leaving, deleting, role changes and invitation responses contain
         // only IDs already supplied by the caller; replay must remain possible after access changes.
         if (isset($args['task_id'])||isset($args['project_id'])) {
-            $this->context($uid,$args,in_array($name,['add_comment','update_comment','delete_comment','mark_discussion_read'],true));
+            $this->context($uid,$args);
         } elseif (isset($args['team_id']) && !in_array($name,['leave_team','delete_team','remove_team_member','change_team_role'],true)) {
             if ($this->teams->findForMember($uid,(int)$args['team_id'])===null) { throw new DomainException('Team unavailable.'); }
         }

@@ -37,11 +37,14 @@ final class DiscussionRepositoryTest extends TestCase
         $this->db->exec('CREATE TABLE projects (
             id INTEGER PRIMARY KEY,
             owner_user_id INTEGER NULL,
-            owner_team_id INTEGER NULL
+            owner_team_id INTEGER NULL,
+            name TEXT NOT NULL DEFAULT ""
         )');
         $this->db->exec('CREATE TABLE tasks (
             id INTEGER PRIMARY KEY,
-            project_id INTEGER NULL
+            project_id INTEGER NULL,
+            created_by INTEGER NOT NULL DEFAULT 0,
+            title TEXT NOT NULL DEFAULT ""
         )');
         $this->db->exec('CREATE TABLE discussion_comments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,13 +65,15 @@ final class DiscussionRepositoryTest extends TestCase
         )');
 
         $this->db->exec("INSERT INTO users (id, username) VALUES
-            (1, 'lead'), (2, 'member'), (3, 'otherlead'), (4, 'outsider')");
+            (1, 'lead'), (2, 'member'), (3, 'otherlead'), (4, 'owner'), (5, 'other')");
         $this->db->exec('INSERT INTO teams (id) VALUES (7), (8)');
         $this->db->exec("INSERT INTO team_members (team_id,user_id,role) VALUES
             (7,1,'lead'),(7,2,'member'),(8,3,'lead')");
-        $this->db->exec('INSERT INTO projects (id,owner_user_id,owner_team_id) VALUES
-            (10,NULL,7),(20,4,NULL),(30,NULL,8)');
-        $this->db->exec('INSERT INTO tasks (id,project_id) VALUES (100,10),(200,20)');
+        $this->db->exec("INSERT INTO projects (id,owner_user_id,owner_team_id,name) VALUES
+            (10,NULL,7,'Team project'),(20,4,NULL,'Personal project'),(30,NULL,8,'Other team project'),
+            (40,5,NULL,'Other personal project')");
+        $this->db->exec("INSERT INTO tasks (id,project_id,created_by,title) VALUES
+            (100,10,1,'Team task'),(200,20,4,'Personal task'),(300,NULL,4,'Standalone personal task')");
 
         $this->discussions = new DiscussionRepository($this->db);
     }
@@ -93,13 +98,201 @@ final class DiscussionRepositoryTest extends TestCase
         ));
     }
 
-    public function testPersonalProjectAndTaskDoNotExposeDiscussion(): void
+    public function testPersonalProjectAndTaskOwnerCanManageOwnThreadAndOthersCannotAccess(): void
     {
+        $root = $this->discussions->createForProject(4, 20, '<p>private root</p>');
+        $reply = $this->discussions->createForProject(4, 20, '<p>private reply</p>', $root);
+        $taskRoot = $this->discussions->createForTask(4, 200, '<p>private task</p>');
+        $standalone = $this->discussions->createForTask(4, 300, '<p>standalone task</p>');
+
+        $projectComments = $this->discussions->listForProject(4, 20);
+        self::assertSame([$root, $reply], array_map(static fn ($comment): int => $comment->id, $projectComments));
+        self::assertNull($this->db->query('SELECT team_id FROM discussion_comments WHERE id = ' . $root)->fetchColumn());
+        self::assertSame([$taskRoot], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForTask(4, 200),
+        ));
+        self::assertSame([$standalone], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForTask(4, 300),
+        ));
+        self::assertCount(1, $this->discussions->listTaskCommentsForProject(4, 20)[200] ?? []);
+
+        self::assertSame([], $this->discussions->listForProject(2, 20));
+        self::assertSame([], $this->discussions->listForProject(3, 20));
+        self::assertSame([], $this->discussions->listForTask(2, 200));
+        self::assertSame([], $this->discussions->listForTask(5, 200));
+        self::assertSame([], $this->discussions->listForTask(5, 300));
+
+        self::assertFalse($this->discussions->updateForProject(2, 20, $root, '<p>forged</p>'));
+        self::assertFalse($this->discussions->updateForTask(5, 200, $taskRoot, '<p>forged</p>'));
+        self::assertFalse($this->discussions->deleteForProject(2, 20, $root));
+        self::assertFalse($this->discussions->deleteForTask(5, 300, $standalone));
+        self::assertTrue($this->discussions->updateForProject(4, 20, $root, '<p>edited root</p>'));
+        self::assertTrue($this->discussions->updateForTask(4, 200, $taskRoot, '<p>edited task</p>'));
+        self::assertTrue($this->discussions->deleteForProject(4, 20, $root));
+        self::assertTrue($this->discussions->deleteForTask(4, 300, $standalone));
+
+        foreach ([
+            fn () => $this->discussions->createForProject(2, 20, '<p>forbidden</p>'),
+            fn () => $this->discussions->createForProject(5, 20, '<p>forbidden</p>'),
+            fn () => $this->discussions->createForTask(2, 200, '<p>forbidden</p>'),
+            fn () => $this->discussions->createForTask(5, 300, '<p>forbidden</p>'),
+        ] as $attempt) {
+            try {
+                $attempt();
+                self::fail('Foreign personal discussion mutation should be rejected.');
+            } catch (DomainException $error) {
+                self::assertSame('Discussion is unavailable.', $error->getMessage());
+            }
+        }
+    }
+
+    public function testPersonalAndTeamContextsStayIsolatedAcrossOwnershipTransfer(): void
+    {
+        $personalComment = $this->discussions->createForProject(4, 20, '<p>personal history</p>');
+
+        $this->db->exec("INSERT INTO team_members (team_id,user_id,role) VALUES (7,4,'lead')");
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+
         self::assertSame([], $this->discussions->listForProject(4, 20));
+        self::assertSame([], $this->discussions->listForProject(2, 20));
+        self::assertFalse($this->discussions->updateForProject(4, 20, $personalComment, '<p>forged</p>'));
+        self::assertFalse($this->discussions->deleteForProject(4, 20, $personalComment));
+
+        $teamComment = $this->discussions->createForProject(2, 20, '<p>team history</p>');
+        self::assertSame([$teamComment], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(2, 20),
+        ));
+        self::assertSame([$teamComment], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(4, 20),
+        ));
+
+        $this->db->exec('UPDATE projects SET owner_user_id = 4, owner_team_id = NULL WHERE id = 20');
+        self::assertSame([$personalComment], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(4, 20),
+        ));
+        self::assertSame([], $this->discussions->listForProject(2, 20));
+        self::assertFalse($this->discussions->deleteForProject(4, 20, $teamComment));
+        self::assertTrue($this->discussions->deleteForProject(4, 20, $personalComment));
+    }
+
+    public function testPersonalHistoryIsScopedToOriginalOwnerAcrossTeamAndAnotherOwner(): void
+    {
+        $aRoot = $this->discussions->createForProject(4, 20, '<p>A root</p>');
+        $aReply = $this->discussions->createForProject(4, 20, '<p>A reply</p>', $aRoot);
+        $aTask = $this->discussions->createForTask(4, 200, '<p>A task note</p>');
+        $aTaskReply = $this->discussions->createForTask(4, 200, '<p>A task reply</p>', $aTask);
+
+        $this->db->exec("INSERT INTO team_members (team_id,user_id,role) VALUES (7,4,'lead'),(7,5,'lead')");
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+        self::assertSame([], $this->discussions->listForProject(4, 20));
+        self::assertSame([], $this->discussions->listForProject(5, 20));
+        self::assertSame([], $this->discussions->listForTask(5, 200));
+        $teamComment = $this->discussions->createForProject(5, 20, '<p>team history</p>');
+        self::assertSame([$teamComment], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(4, 20),
+        ));
+
+        // A team lead B takes the project into personal ownership.
+        $this->db->exec('UPDATE projects SET owner_user_id = 5, owner_team_id = NULL WHERE id = 20');
+        self::assertSame([], $this->discussions->listForProject(5, 20));
+        self::assertSame([], $this->discussions->listForTask(5, 200));
+        self::assertSame([], $this->discussions->listTaskCommentsForProject(5, 20));
+        self::assertNull($this->discussions->notificationContextForMember(5, $aRoot));
+        self::assertNull($this->discussions->notificationContextForMember(5, $teamComment));
+
+        $bRoot = $this->discussions->createForProject(5, 20, '<p>B root</p>');
+        $bReply = $this->discussions->createForProject(5, 20, '<p>B reply</p>', $bRoot);
+        $bTask = $this->discussions->createForTask(5, 200, '<p>B task note</p>');
+        self::assertSame([$bRoot, $bReply], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(5, 20),
+        ));
+        self::assertSame([$bTask], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForTask(5, 200),
+        ));
+        $bContext = $this->discussions->notificationContextForMember(5, $bRoot);
+        self::assertNotNull($bContext);
+        self::assertSame(5, $bContext['visibility_user_id']);
+        self::assertNull($bContext['team_id']);
+
+        self::assertFalse($this->discussions->updateForProject(5, 20, $aRoot, '<p>forged</p>'));
+        self::assertFalse($this->discussions->deleteForProject(5, 20, $aReply));
+        self::assertFalse($this->discussions->updateForTask(5, 200, $aTask, '<p>forged</p>'));
+        self::assertFalse($this->discussions->deleteForTask(5, 200, $aTaskReply));
+        foreach ([
+            fn () => $this->discussions->createForProject(5, 20, '<p>bad reply</p>', $aRoot),
+            fn () => $this->discussions->createForTask(5, 200, '<p>bad reply</p>', $aTask),
+        ] as $attempt) {
+            try {
+                $attempt();
+                self::fail('Reply to another owner history should be rejected.');
+            } catch (DomainException $error) {
+                self::assertSame('Reply target is unavailable.', $error->getMessage());
+            }
+        }
+
+        // Returning to the team hides both personal histories and restores team history.
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+        self::assertSame([$teamComment], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(4, 20),
+        ));
         self::assertSame([], $this->discussions->listForTask(4, 200));
 
-        $this->expectException(DomainException::class);
-        $this->discussions->createForProject(4, 20, '<p>private discussion</p>');
+        // Returning to original owner A restores only A's history, never B's.
+        $this->db->exec('UPDATE projects SET owner_user_id = 4, owner_team_id = NULL WHERE id = 20');
+        self::assertSame([$aRoot, $aReply], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(4, 20),
+        ));
+        self::assertSame([$aTask, $aTaskReply], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForTask(4, 200),
+        ));
+        self::assertSame([], $this->discussions->listForProject(5, 20));
+        self::assertFalse($this->discussions->updateForProject(4, 20, $bRoot, '<p>forged</p>'));
+        self::assertFalse($this->discussions->deleteForProject(4, 20, $bReply));
+        self::assertFalse($this->discussions->deleteForTask(4, 200, $bTask));
+        self::assertTrue($this->discussions->updateForProject(4, 20, $aRoot, '<p>A edited</p>'));
+        $aContext = $this->discussions->notificationContextForMember(4, $aRoot);
+        self::assertNotNull($aContext);
+        self::assertSame(4, $aContext['visibility_user_id']);
+        self::assertNull($this->discussions->notificationContextForMember(4, $bRoot));
+        try {
+            $this->discussions->createForProject(4, 20, '<p>A bad reply</p>', $bRoot);
+            self::fail('Reply to another owner history should be rejected after return.');
+        } catch (DomainException $error) {
+            self::assertSame('Reply target is unavailable.', $error->getMessage());
+        }
+
+        // Repeating the ownership cycle keeps each owner's history isolated.
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+        $this->db->exec('UPDATE projects SET owner_user_id = 5, owner_team_id = NULL WHERE id = 20');
+        self::assertSame([$bRoot, $bReply], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(5, 20),
+        ));
+        self::assertSame([$bTask], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForTask(5, 200),
+        ));
+        $this->db->exec('UPDATE projects SET owner_user_id = NULL, owner_team_id = 7 WHERE id = 20');
+        $this->db->exec('UPDATE projects SET owner_user_id = 4, owner_team_id = NULL WHERE id = 20');
+        self::assertSame([$aRoot, $aReply], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForProject(4, 20),
+        ));
+        self::assertSame([$aTask, $aTaskReply], array_map(
+            static fn ($comment): int => $comment->id,
+            $this->discussions->listForTask(4, 200),
+        ));
     }
 
     public function testRepliesAreLimitedToOneLevelAndSameContext(): void

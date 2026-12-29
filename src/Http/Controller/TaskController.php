@@ -313,10 +313,9 @@ final class TaskController
             ];
         }
 
-        $discussionEnabled = $project !== null && $project->isTeamOwned();
-        $discussionStat = $discussionEnabled
-            ? ($this->discussionReads->statsForTasks($userId, [$task->id])[$task->id] ?? ['count' => 0, 'unread' => 0])
-            : ['count' => 0, 'unread' => 0];
+        $discussionEnabled = true;
+        $discussionStat = $this->discussionReads->statsForTasks($userId, [$task->id])[$task->id]
+            ?? ['count' => 0, 'unread' => 0];
 
         $checklistItems = $this->checklists->listForTask($userId, $task->id);
         $checklistCompleted = count(array_filter($checklistItems, static fn ($item): bool => $item->isCompleted));
@@ -373,7 +372,7 @@ final class TaskController
             'discussion_enabled' => $discussionEnabled,
             'discussion_count' => $discussionStat['count'],
             'discussion_unread' => $discussionStat['unread'],
-            'discussion_url' => $discussionEnabled ? '/tasks/' . $task->id . '/discussion' : null,
+            'discussion_url' => '/tasks/' . $task->id . '/discussion',
             'edit_url' => '/tasks/' . $task->id . '/edit',
             'history_url' => '/tasks/' . $task->id . '/history',
             'quick_update_url' => '/api/tasks/' . $task->id . '/quick-edit',
@@ -759,10 +758,7 @@ final class TaskController
         $project = $projectId === null ? null : $this->projects->findForUser($userId, $projectId);
         $teamProject = $project?->isTeamOwned() ?? false;
         $scopeLocked = $task !== null && $task->ownerId !== $userId;
-        $discussionEnabled = $task !== null
-            && $project !== null
-            && $project->isTeamOwned()
-            && $project->ownerTeamId !== null;
+        $discussionEnabled = $task !== null;
         $discussionStat = $discussionEnabled
             ? ($this->discussionReads->statsForTasks($userId, [$task->id])[$task->id] ?? ['count' => 0, 'unread' => 0])
             : ['count' => 0, 'unread' => 0];

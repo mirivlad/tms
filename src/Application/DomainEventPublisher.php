@@ -183,8 +183,9 @@ final class DomainEventPublisher
      *   body_html:string,
      *   parent_comment_id:?int,
      *   parent_author_user_id:?int,
-     *   team_id:int,
-     *   effective_project_id:int,
+     *   team_id:?int,
+     *   visibility_user_id:?int,
+     *   effective_project_id:?int,
      *   project_id:?int,
      *   task_id:?int,
      *   context_label:string
@@ -206,7 +207,7 @@ final class DomainEventPublisher
             taskId: $context['task_id'],
             projectId: $context['effective_project_id'],
             commentId: $context['comment_id'],
-            visibilityUserId: null,
+            visibilityUserId: $context['visibility_user_id'],
             visibilityTeamId: $context['team_id'],
             payload: [
                 'subject_title' => $context['context_label'],

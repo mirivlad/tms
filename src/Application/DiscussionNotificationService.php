@@ -47,7 +47,9 @@ final class DiscussionNotificationService implements DomainEventConsumer
     public function processComment(int $actorUserId, int $commentId): void
     {
         $context = $this->discussions->notificationContextForMember($actorUserId, $commentId);
-        if ($context === null || $context['author_user_id'] !== $actorUserId) {
+        if ($context === null
+            || $context['author_user_id'] !== $actorUserId
+            || $context['team_id'] === null) {
             return;
         }
 
@@ -99,8 +101,9 @@ final class DiscussionNotificationService implements DomainEventConsumer
      *   body_html:string,
      *   parent_comment_id:?int,
      *   parent_author_user_id:?int,
-     *   team_id:int,
-     *   effective_project_id:int,
+     *   team_id:?int,
+     *   visibility_user_id:?int,
+     *   effective_project_id:?int,
      *   project_id:?int,
      *   task_id:?int,
      *   context_label:string

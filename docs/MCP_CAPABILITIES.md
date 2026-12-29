@@ -23,7 +23,7 @@ The server is stateless; there is no session ID or SSE stream. GET/DELETE are no
 | Project deletion | Empty projects only; move tasks explicitly first (deliberate safer difference) |
 | Statuses, types, customers, field definitions | Covered, including ordering and restore templates |
 | Team lifecycle, membership, invites and roles | Covered, existing permissions and confirmation |
-| Discussion threads, read markers | Covered for team projects |
+| Discussion threads, read markers | Covered for personal and team projects and tasks |
 | Task/project files | Small and resumable uploads, chunk reads, deletion; configured size/type policy |
 | Saved task views, calendar, reports | Views create/read/default/delete; calendar and summary filters |
 | Internal notifications | List, mark one or all read |

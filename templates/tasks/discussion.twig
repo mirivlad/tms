@@ -6,7 +6,11 @@
 <div class="discussion-workspace task-discussion-workspace">
     <header class="discussion-task-header">
         <div>
-            <a class="discussion-kicker" href="/projects/{{ project.id }}/discussion">{{ project.name }}</a>
+            {% if project %}
+                <a class="discussion-kicker" href="/projects/{{ project.id }}/discussion">{{ project.name }}</a>
+            {% else %}
+                <span class="discussion-kicker">{{ t('projects.no_project') }}</span>
+            {% endif %}
             <h1>{{ task.title }}</h1>
             <div class="discussion-context-summary">
                 <span>{{ tp('discussions.message_count', discussion_stat.count) }}</span>

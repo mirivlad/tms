@@ -16,11 +16,16 @@ final class DiscussionRepository
     /** @return list<DiscussionCommentRecord> */
     public function listForProject(int $userId, int $projectId): array
     {
-        $context = $this->teamProjectContext($userId, $projectId);
+        $context = $this->projectContext($userId, $projectId);
         if ($context === null) {
             return [];
         }
 
+        [$scopeSql, $scopeParams] = $this->scopeCondition(
+            'c',
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
         $stmt = $this->db->prepare(
             'SELECT c.id, c.project_id, c.task_id, c.parent_comment_id, c.author_user_id,
                     u.username AS author_username, c.body_html, c.created_at, c.updated_at, c.deleted_at
@@ -28,23 +33,28 @@ final class DiscussionRepository
              LEFT JOIN users u ON u.id = c.author_user_id
              WHERE c.project_id = :project_id
                AND c.task_id IS NULL
-               AND c.team_id = :team_id
+               AND ' . $scopeSql . '
              ORDER BY COALESCE(c.parent_comment_id, c.id) ASC,
                       CASE WHEN c.parent_comment_id IS NULL THEN 0 ELSE 1 END ASC,
                       c.created_at ASC, c.id ASC'
         );
-        $stmt->execute(['project_id' => $projectId, 'team_id' => $context['team_id']]);
+        $stmt->execute(['project_id' => $projectId] + $scopeParams);
         return $this->fetchAll($stmt);
     }
 
     /** @return list<DiscussionCommentRecord> */
     public function listForTask(int $userId, int $taskId): array
     {
-        $context = $this->teamTaskContext($userId, $taskId);
+        $context = $this->taskContext($userId, $taskId);
         if ($context === null) {
             return [];
         }
 
+        [$scopeSql, $scopeParams] = $this->scopeCondition(
+            'c',
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
         $stmt = $this->db->prepare(
             'SELECT c.id, c.project_id, c.task_id, c.parent_comment_id, c.author_user_id,
                     u.username AS author_username, c.body_html, c.created_at, c.updated_at, c.deleted_at
@@ -52,12 +62,12 @@ final class DiscussionRepository
              LEFT JOIN users u ON u.id = c.author_user_id
              WHERE c.task_id = :task_id
                AND c.project_id IS NULL
-               AND c.team_id = :team_id
+               AND ' . $scopeSql . '
              ORDER BY COALESCE(c.parent_comment_id, c.id) ASC,
                       CASE WHEN c.parent_comment_id IS NULL THEN 0 ELSE 1 END ASC,
                       c.created_at ASC, c.id ASC'
         );
-        $stmt->execute(['task_id' => $taskId, 'team_id' => $context['team_id']]);
+        $stmt->execute(['task_id' => $taskId] + $scopeParams);
         return $this->fetchAll($stmt);
     }
 
@@ -66,11 +76,16 @@ final class DiscussionRepository
      */
     public function listTaskCommentsForProject(int $userId, int $projectId): array
     {
-        $context = $this->teamProjectContext($userId, $projectId);
+        $context = $this->projectContext($userId, $projectId);
         if ($context === null) {
             return [];
         }
 
+        [$scopeSql, $scopeParams] = $this->scopeCondition(
+            'c',
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
         $stmt = $this->db->prepare(
             'SELECT c.id, c.project_id, c.task_id, c.parent_comment_id, c.author_user_id,
                     u.username AS author_username, c.body_html, c.created_at, c.updated_at, c.deleted_at
@@ -80,13 +95,13 @@ final class DiscussionRepository
              WHERE t.project_id = :project_id
                AND c.project_id IS NULL
                AND c.task_id IS NOT NULL
-               AND c.team_id = :team_id
+               AND ' . $scopeSql . '
              ORDER BY c.task_id ASC,
                       COALESCE(c.parent_comment_id, c.id) ASC,
                       CASE WHEN c.parent_comment_id IS NULL THEN 0 ELSE 1 END ASC,
                       c.created_at ASC, c.id ASC'
         );
-        $stmt->execute(['project_id' => $projectId, 'team_id' => $context['team_id']]);
+        $stmt->execute(['project_id' => $projectId] + $scopeParams);
 
         $grouped = [];
         while (($row = $stmt->fetch()) !== false) {
@@ -108,11 +123,17 @@ final class DiscussionRepository
         string $bodyHtml,
         ?int $parentCommentId = null,
     ): int {
-        $context = $this->teamProjectContext($userId, $projectId);
+        $context = $this->projectContext($userId, $projectId);
         if ($context === null) {
             throw new DomainException('Discussion is unavailable.');
         }
-        $this->assertParentContext($parentCommentId, $projectId, null, $context['team_id']);
+        $this->assertParentContext(
+            $parentCommentId,
+            $projectId,
+            null,
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
 
         return $this->insert(
             projectId: $projectId,
@@ -130,11 +151,17 @@ final class DiscussionRepository
         string $bodyHtml,
         ?int $parentCommentId = null,
     ): int {
-        $context = $this->teamTaskContext($userId, $taskId);
+        $context = $this->taskContext($userId, $taskId);
         if ($context === null) {
             throw new DomainException('Discussion is unavailable.');
         }
-        $this->assertParentContext($parentCommentId, null, $taskId, $context['team_id']);
+        $this->assertParentContext(
+            $parentCommentId,
+            null,
+            $taskId,
+            $context['team_id'],
+            $context['owner_user_id'],
+        );
 
         return $this->insert(
             projectId: null,
@@ -154,8 +181,9 @@ final class DiscussionRepository
      *   body_html:string,
      *   parent_comment_id:?int,
      *   parent_author_user_id:?int,
-     *   team_id:int,
-     *   effective_project_id:int,
+     *   team_id:?int,
+     *   visibility_user_id:?int,
+     *   effective_project_id:?int,
      *   project_id:?int,
      *   task_id:?int,
      *   context_label:string
@@ -163,55 +191,27 @@ final class DiscussionRepository
      */
     public function notificationContextForMember(int $userId, int $commentId): ?array
     {
-        $stmt = $this->db->prepare(
-            'SELECT c.id AS comment_id,
-                    c.author_user_id,
-                    author.username AS author_username,
-                    c.body_html,
-                    c.parent_comment_id,
-                    parent.author_user_id AS parent_author_user_id,
-                    p.owner_team_id AS team_id,
-                    p.id AS effective_project_id,
-                    c.project_id,
-                    c.task_id,
-                    CASE WHEN c.task_id IS NOT NULL THEN t.title ELSE p.name END AS context_label
-             FROM discussion_comments c
-             LEFT JOIN discussion_comments parent ON parent.id = c.parent_comment_id
-             LEFT JOIN users author ON author.id = c.author_user_id
-             LEFT JOIN tasks t ON t.id = c.task_id
-             INNER JOIN projects p
-               ON p.id = CASE WHEN c.project_id IS NOT NULL THEN c.project_id ELSE t.project_id END
-             INNER JOIN team_members tm
-               ON tm.team_id = p.owner_team_id
-              AND tm.user_id = :user_id
-             WHERE c.id = :comment_id
-               AND c.deleted_at IS NULL
-               AND p.owner_user_id IS NULL
-               AND p.owner_team_id IS NOT NULL
-               AND c.team_id = p.owner_team_id
-             LIMIT 1'
-        );
-        $stmt->execute(['user_id' => $userId, 'comment_id' => $commentId]);
-        $row = $stmt->fetch();
-        if (!is_array($row)
-            || $row['author_user_id'] === null
-            || $row['author_username'] === null
-            || $row['team_id'] === null) {
+        $context = $this->commentContextForMember($userId, $commentId);
+        if ($context === null
+            || $context['deleted_at'] !== null
+            || $context['author_user_id'] === null
+            || $context['author_username'] === null) {
             return null;
         }
 
         return [
-            'comment_id' => (int) $row['comment_id'],
-            'author_user_id' => (int) $row['author_user_id'],
-            'author_username' => (string) $row['author_username'],
-            'body_html' => (string) $row['body_html'],
-            'parent_comment_id' => $row['parent_comment_id'] !== null ? (int) $row['parent_comment_id'] : null,
-            'parent_author_user_id' => $row['parent_author_user_id'] !== null ? (int) $row['parent_author_user_id'] : null,
-            'team_id' => (int) $row['team_id'],
-            'effective_project_id' => (int) $row['effective_project_id'],
-            'project_id' => $row['project_id'] !== null ? (int) $row['project_id'] : null,
-            'task_id' => $row['task_id'] !== null ? (int) $row['task_id'] : null,
-            'context_label' => (string) $row['context_label'],
+            'comment_id' => $commentId,
+            'author_user_id' => $context['author_user_id'],
+            'author_username' => $context['author_username'],
+            'body_html' => $context['body_html'],
+            'parent_comment_id' => $context['parent_comment_id'],
+            'parent_author_user_id' => $context['parent_author_user_id'],
+            'team_id' => $context['team_id'],
+            'visibility_user_id' => $context['visibility_user_id'],
+            'effective_project_id' => $context['effective_project_id'],
+            'project_id' => $context['project_id'],
+            'task_id' => $context['task_id'],
+            'context_label' => $context['context_label'],
         ];
     }
 
@@ -285,7 +285,9 @@ final class DiscussionRepository
             || $context['task_id'] !== $taskId) {
             return false;
         }
-        if ($context['author_user_id'] !== $userId && $context['role'] !== 'lead') {
+        if ($context['author_user_id'] !== $userId
+            && $context['role'] !== 'lead'
+            && $context['role'] !== 'owner') {
             return false;
         }
 
@@ -301,7 +303,7 @@ final class DiscussionRepository
     private function insert(
         ?int $projectId,
         ?int $taskId,
-        int $teamId,
+        ?int $teamId,
         ?int $parentCommentId,
         int $authorUserId,
         string $bodyHtml,
@@ -326,14 +328,19 @@ final class DiscussionRepository
         return (int) $this->db->lastInsertId();
     }
 
-    private function assertParentContext(?int $parentCommentId, ?int $projectId, ?int $taskId, int $teamId): void
-    {
+    private function assertParentContext(
+        ?int $parentCommentId,
+        ?int $projectId,
+        ?int $taskId,
+        ?int $teamId,
+        ?int $ownerUserId,
+    ): void {
         if ($parentCommentId === null) {
             return;
         }
 
         $stmt = $this->db->prepare(
-            'SELECT project_id, task_id, team_id, parent_comment_id, deleted_at
+            'SELECT project_id, task_id, team_id, author_user_id, parent_comment_id, deleted_at
              FROM discussion_comments
              WHERE id = :id
              LIMIT 1'
@@ -344,7 +351,11 @@ final class DiscussionRepository
             || $row['deleted_at'] !== null
             || ($row['project_id'] !== null ? (int) $row['project_id'] : null) !== $projectId
             || ($row['task_id'] !== null ? (int) $row['task_id'] : null) !== $taskId
-            || ($row['team_id'] !== null ? (int) $row['team_id'] : null) !== $teamId) {
+            || ($row['team_id'] !== null ? (int) $row['team_id'] : null) !== $teamId
+            || ($teamId === null
+                && ($ownerUserId === null
+                    || $row['author_user_id'] === null
+                    || (int) $row['author_user_id'] !== $ownerUserId))) {
             throw new DomainException('Reply target is unavailable.');
         }
         if ($row['parent_comment_id'] !== null) {
@@ -367,71 +378,168 @@ final class DiscussionRepository
         return $bodyHtml;
     }
 
-    /** @return array{team_id:int,role:string}|null */
-    private function teamProjectContext(int $userId, int $projectId): ?array
+    /**
+     * @return array{0:string,1:array<string,int>}
+     */
+    private function scopeCondition(string $alias, ?int $teamId, ?int $ownerUserId): array
     {
-        $stmt = $this->db->prepare(
-            'SELECT p.owner_team_id AS team_id, tm.role
-             FROM projects p
-             INNER JOIN team_members tm
-               ON tm.team_id = p.owner_team_id
-              AND tm.user_id = :user_id
-             WHERE p.id = :project_id
-               AND p.owner_user_id IS NULL
-               AND p.owner_team_id IS NOT NULL
-             LIMIT 1'
-        );
-        $stmt->execute(['user_id' => $userId, 'project_id' => $projectId]);
-        $row = $stmt->fetch();
-        if (!is_array($row) || $row['team_id'] === null) {
-            return null;
+        if ($teamId !== null) {
+            return [$alias . '.team_id = :scope_team_id', ['scope_team_id' => $teamId]];
         }
-        return ['team_id' => (int) $row['team_id'], 'role' => (string) $row['role']];
-    }
-
-    /** @return array{project_id:int,team_id:int,role:string}|null */
-    private function teamTaskContext(int $userId, int $taskId): ?array
-    {
-        $stmt = $this->db->prepare(
-            'SELECT p.id AS project_id, p.owner_team_id AS team_id, tm.role
-             FROM tasks t
-             INNER JOIN projects p ON p.id = t.project_id
-             INNER JOIN team_members tm
-               ON tm.team_id = p.owner_team_id
-              AND tm.user_id = :user_id
-             WHERE t.id = :task_id
-               AND p.owner_user_id IS NULL
-               AND p.owner_team_id IS NOT NULL
-             LIMIT 1'
-        );
-        $stmt->execute(['user_id' => $userId, 'task_id' => $taskId]);
-        $row = $stmt->fetch();
-        if (!is_array($row) || $row['team_id'] === null) {
-            return null;
+        if ($ownerUserId === null) {
+            return [$alias . '.team_id IS NULL AND 1 = 0', []];
         }
+        // Personal discussions are owner-only, so the author is the stable
+        // original personal owner scope across ownership changes.
         return [
-            'project_id' => (int) $row['project_id'],
-            'team_id' => (int) $row['team_id'],
-            'role' => (string) $row['role'],
+            $alias . '.team_id IS NULL AND ' . $alias . '.author_user_id = :scope_owner_user_id',
+            ['scope_owner_user_id' => $ownerUserId],
         ];
     }
 
-    /** @return array{author_user_id:int,role:string,deleted_at:?string,project_id:?int,task_id:?int}|null */
+    /**
+     * @return array{team_id:?int,owner_user_id:?int,role:string,project_id:int}|null
+     */
+    private function projectContext(int $userId, int $projectId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT p.id, p.owner_user_id, p.owner_team_id, tm.role
+             FROM projects p
+             LEFT JOIN team_members tm
+               ON tm.team_id = p.owner_team_id
+              AND tm.user_id = :team_user_id
+             WHERE p.id = :project_id
+               AND (
+                    (p.owner_user_id = :personal_user_id AND p.owner_team_id IS NULL)
+                    OR
+                    (p.owner_user_id IS NULL AND p.owner_team_id IS NOT NULL AND tm.user_id IS NOT NULL)
+               )
+             LIMIT 1'
+        );
+        $stmt->execute([
+            'team_user_id' => $userId,
+            'personal_user_id' => $userId,
+            'project_id' => $projectId,
+        ]);
+        $row = $stmt->fetch();
+        if (!is_array($row)) {
+            return null;
+        }
+        if ($row['owner_team_id'] === null) {
+            return [
+                'team_id' => null,
+                'owner_user_id' => (int) $row['owner_user_id'],
+                'role' => 'owner',
+                'project_id' => (int) $row['id'],
+            ];
+        }
+        return [
+            'team_id' => (int) $row['owner_team_id'],
+            'owner_user_id' => null,
+            'role' => (string) $row['role'],
+            'project_id' => (int) $row['id'],
+        ];
+    }
+
+    /**
+     * @return array{team_id:?int,owner_user_id:?int,role:string,project_id:?int}|null
+     */
+    private function taskContext(int $userId, int $taskId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT t.id, t.project_id, p.id AS effective_project_id,
+                    p.owner_user_id, p.owner_team_id, tm.role
+             FROM tasks t
+             LEFT JOIN projects p ON p.id = t.project_id
+             LEFT JOIN team_members tm
+               ON tm.team_id = p.owner_team_id
+              AND tm.user_id = :team_user_id
+             WHERE t.id = :task_id
+               AND (
+                    (t.project_id IS NULL AND t.created_by = :personal_task_user)
+                    OR
+                    (p.id IS NOT NULL AND (
+                        (p.owner_user_id = :personal_project_user AND p.owner_team_id IS NULL)
+                        OR
+                        (p.owner_user_id IS NULL AND p.owner_team_id IS NOT NULL AND tm.user_id IS NOT NULL)
+                    ))
+               )
+             LIMIT 1'
+        );
+        $stmt->execute([
+            'team_user_id' => $userId,
+            'personal_task_user' => $userId,
+            'personal_project_user' => $userId,
+            'task_id' => $taskId,
+        ]);
+        $row = $stmt->fetch();
+        if (!is_array($row)) {
+            return null;
+        }
+        if ($row['project_id'] === null) {
+            return [
+                'team_id' => null,
+                'owner_user_id' => $userId,
+                'role' => 'owner',
+                'project_id' => null,
+            ];
+        }
+        if ($row['owner_team_id'] === null) {
+            return [
+                'team_id' => null,
+                'owner_user_id' => (int) $row['owner_user_id'],
+                'role' => 'owner',
+                'project_id' => (int) $row['effective_project_id'],
+            ];
+        }
+        return [
+            'team_id' => (int) $row['owner_team_id'],
+            'owner_user_id' => null,
+            'role' => (string) $row['role'],
+            'project_id' => (int) $row['effective_project_id'],
+        ];
+    }
+
+    /**
+     * @return array{
+     *   author_user_id:?int,
+     *   author_username:?string,
+     *   body_html:string,
+     *   parent_comment_id:?int,
+     *   parent_author_user_id:?int,
+     *   role:string,
+     *   team_id:?int,
+     *   visibility_user_id:?int,
+     *   deleted_at:?string,
+     *   project_id:?int,
+     *   task_id:?int,
+     *   effective_project_id:?int,
+     *   context_label:string
+     * }|null
+     */
     private function commentContextForMember(int $userId, int $commentId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT c.author_user_id, c.project_id, c.task_id, c.deleted_at, tm.role
+            'SELECT c.id, c.project_id, c.task_id, c.team_id, c.parent_comment_id,
+                    c.author_user_id, c.body_html, c.deleted_at,
+                    parent.author_user_id AS parent_author_user_id,
+                    author.username AS author_username,
+                    t.id AS task_row_id, t.project_id AS task_project_id,
+                    t.created_by AS task_owner_id, t.title AS task_title,
+                    p.id AS effective_project_id, p.name AS project_name,
+                    p.owner_user_id AS project_owner_user_id,
+                    p.owner_team_id AS project_owner_team_id,
+                    tm.role AS team_role
              FROM discussion_comments c
+             LEFT JOIN discussion_comments parent ON parent.id = c.parent_comment_id
+             LEFT JOIN users author ON author.id = c.author_user_id
              LEFT JOIN tasks t ON t.id = c.task_id
-             INNER JOIN projects p
+             LEFT JOIN projects p
                ON p.id = CASE WHEN c.project_id IS NOT NULL THEN c.project_id ELSE t.project_id END
-             INNER JOIN team_members tm
+             LEFT JOIN team_members tm
                ON tm.team_id = p.owner_team_id
               AND tm.user_id = :user_id
              WHERE c.id = :comment_id
-               AND p.owner_user_id IS NULL
-               AND p.owner_team_id IS NOT NULL
-               AND c.team_id = p.owner_team_id
              LIMIT 1'
         );
         $stmt->execute(['user_id' => $userId, 'comment_id' => $commentId]);
@@ -439,12 +547,88 @@ final class DiscussionRepository
         if (!is_array($row)) {
             return null;
         }
+
+        $projectId = $row['project_id'] !== null ? (int) $row['project_id'] : null;
+        $taskId = $row['task_id'] !== null ? (int) $row['task_id'] : null;
+        $commentTeamId = $row['team_id'] !== null ? (int) $row['team_id'] : null;
+        $effectiveProjectId = null;
+        $role = '';
+        $teamId = null;
+        $visibilityUserId = null;
+        $contextLabel = '';
+
+        if ($projectId !== null) {
+            if ($row['effective_project_id'] === null
+                || (int) $row['effective_project_id'] !== $projectId) {
+                return null;
+            }
+            $effectiveProjectId = $projectId;
+            $contextLabel = (string) ($row['project_name'] ?? '');
+        } elseif ($taskId !== null) {
+            if ($row['task_row_id'] === null) {
+                return null;
+            }
+            $contextLabel = (string) $row['task_title'];
+            if ($row['task_project_id'] === null) {
+                if ($row['task_owner_id'] === null
+                    || (int) $row['task_owner_id'] !== $userId
+                    || $commentTeamId !== null
+                    || $row['author_user_id'] === null
+                    || (int) $row['author_user_id'] !== $userId) {
+                    return null;
+                }
+                $role = 'owner';
+                $visibilityUserId = $userId;
+            } else {
+                $taskProjectId = (int) $row['task_project_id'];
+                if ($row['effective_project_id'] === null
+                    || (int) $row['effective_project_id'] !== $taskProjectId) {
+                    return null;
+                }
+                $effectiveProjectId = $taskProjectId;
+            }
+        } else {
+            return null;
+        }
+
+        if ($role === '') {
+            if ($row['project_owner_user_id'] !== null && $row['project_owner_team_id'] === null) {
+                if ((int) $row['project_owner_user_id'] !== $userId
+                    || $commentTeamId !== null
+                    || $row['author_user_id'] === null
+                    || (int) $row['author_user_id'] !== $userId) {
+                    return null;
+                }
+                $role = 'owner';
+                $visibilityUserId = $userId;
+            } elseif ($row['project_owner_user_id'] === null
+                && $row['project_owner_team_id'] !== null
+                && $row['team_role'] !== null) {
+                $ownerTeamId = (int) $row['project_owner_team_id'];
+                if ($commentTeamId !== $ownerTeamId) {
+                    return null;
+                }
+                $role = (string) $row['team_role'];
+                $teamId = $ownerTeamId;
+            } else {
+                return null;
+            }
+        }
+
         return [
-            'author_user_id' => $row['author_user_id'] !== null ? (int) $row['author_user_id'] : 0,
-            'role' => (string) $row['role'],
+            'author_user_id' => $row['author_user_id'] !== null ? (int) $row['author_user_id'] : null,
+            'author_username' => $row['author_username'] !== null ? (string) $row['author_username'] : null,
+            'body_html' => (string) $row['body_html'],
+            'parent_comment_id' => $row['parent_comment_id'] !== null ? (int) $row['parent_comment_id'] : null,
+            'parent_author_user_id' => $row['parent_author_user_id'] !== null ? (int) $row['parent_author_user_id'] : null,
+            'role' => $role,
+            'team_id' => $teamId,
+            'visibility_user_id' => $visibilityUserId,
             'deleted_at' => $row['deleted_at'] !== null ? (string) $row['deleted_at'] : null,
-            'project_id' => $row['project_id'] !== null ? (int) $row['project_id'] : null,
-            'task_id' => $row['task_id'] !== null ? (int) $row['task_id'] : null,
+            'project_id' => $projectId,
+            'task_id' => $taskId,
+            'effective_project_id' => $effectiveProjectId,
+            'context_label' => $contextLabel,
         ];
     }
 
