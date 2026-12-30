@@ -2,6 +2,20 @@
 
 All notable changes to TMS are documented here. Complete release artifacts and previous notes are available on the [GitHub Releases](https://github.com/mirivlad/tms/releases) page.
 
+## 0.8.2 — 2026-12-30
+
+### Security
+
+- Updated the application image to `php:8.3.38-apache-trixie` (PHP 8.3.38 security fixes, Debian 13 trixie) and removed compiler/header build packages from the runtime; eliminated all 437 fixable HIGH/CRITICAL findings from the previous image while preserving required PHP extensions.
+- CI now builds the final image with `--pull` and runs Trivy vulnerability, secret and Dockerfile scans plus a separate no-ignore policy scan that validates Trivy report structure, downloads the current CISA KEV catalog on every run, and blocks fixable HIGH/CRITICAL findings and KEV vulnerabilities of any severity even when a CVE has an exception.
+- Unfixed Debian trixie findings are excepted only in `.trivyignore.yaml` with package PURLs, evidence and an expiry date (2027-03-31); edge and release workflows build once, push by digest, scan that exact digest on `linux/amd64` and `linux/arm64`, and only then promote tags without rebuilding.
+- Re-audited MariaDB LTS deployment images (11.4, 11.8, 12.3): no newer official LTS image removes fixable upstream findings, so `mariadb:11.4` (11.4.14) remains unchanged with residual upstream risk documented.
+
+### Upgrade notes
+
+- No database migration is required. Existing data, attachments and MariaDB volumes are preserved.
+- Update all TMS application and worker services together. When pinning the stable image, use `ghcr.io/mirivlad/tms:v0.8.2`.
+
 ## 0.8.1 — 2026-12-30
 
 ### Changed
