@@ -12,8 +12,29 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_image_vulns as policy  # noqa: E402
 
 
+def base_report(*results):
+    return {
+        "SchemaVersion": 2,
+        "CreatedAt": "2026-12-30T00:00:00Z",
+        "Trivy": {"Version": "0.77.0"},
+        "ArtifactName": "test-image:latest",
+        "ArtifactType": "container_image",
+        "Metadata": {"OS": {"Family": "debian", "Name": "13.8"}},
+        "Results": list(results),
+    }
+
+
+def result_with(*vulnerabilities):
+    return {
+        "Target": "test (debian 13.8)",
+        "Class": "os-pkgs",
+        "Type": "debian",
+        "Vulnerabilities": list(vulnerabilities),
+    }
+
+
 def report_with(*vulnerabilities):
-    return {"Results": [{"Target": "test (debian 13.8)", "Vulnerabilities": list(vulnerabilities)}]}
+    return base_report(result_with(*vulnerabilities))
 
 
 class ImagePolicyTests(unittest.TestCase):
@@ -280,7 +301,20 @@ class ImagePolicyTests(unittest.TestCase):
             "    handle.write('called\\n')\n"
             "if '--output' in args:\n"
             "    out = args[args.index('--output') + 1]\n"
-            "    open(out, 'w', encoding='utf-8').write('{\"Results\": []}')\n"
+            "    mode = os.environ.get('STUB_TRIVY_REPORT_MODE', 'valid')\n"
+            "    valid = {'SchemaVersion': 2, 'CreatedAt': '2026-12-30T00:00:00Z',\n"
+            "             'Trivy': {'Version': '0.77.0'}, 'ArtifactName': 'dummy',\n"
+            "             'ArtifactType': 'container_image', 'Metadata': {}, 'Results': []}\n"
+            "    if mode == 'empty_object':\n"
+            "        payload = {}\n"
+            "    elif mode == 'missing_results':\n"
+            "        payload = {k: v for k, v in valid.items() if k != 'Results'}\n"
+            "    elif mode == 'bad_vulns':\n"
+            "        payload = dict(valid)\n"
+            "        payload['Results'] = [{'Target': 'x', 'Class': 'os-pkgs', 'Type': 'debian', 'Vulnerabilities': 'broken'}]\n"
+            "    else:\n"
+            "        payload = valid\n"
+            "    open(out, 'w', encoding='utf-8').write(json.dumps(payload))\n"
             "sys.exit(0)\n",
             encoding="utf-8",
         )
@@ -382,6 +416,160 @@ class ImagePolicyTests(unittest.TestCase):
                 text.index("docker buildx imagetools create"),
                 f"{name} must scan the digest before promoting tags",
             )
+
+    def test_valid_empty_report_is_accepted(self):
+        empty_results = base_report()
+        failures, stats = policy.evaluate_report(empty_results, self.kev_ids)
+        self.assertEqual(failures, [])
+        self.assertEqual(stats, {"vulnerabilities": 0, "fixed_high_critical": 0, "kev": 0})
+        no_vulns_result = base_report({"Target": "test", "Class": "os-pkgs", "Type": "debian"})
+        failures, stats = policy.evaluate_report(no_vulns_result, self.kev_ids)
+        self.assertEqual(failures, [])
+        self.assertEqual(stats["vulnerabilities"], 0)
+
+    def test_corrupted_or_incomplete_reports_are_rejected(self):
+        valid = report_with(
+            {
+                "VulnerabilityID": "CVE-2026-6653",
+                "PkgName": "libxml2",
+                "InstalledVersion": "1.0",
+                "FixedVersion": "",
+                "Severity": "CRITICAL",
+                "Status": "affected",
+            }
+        )
+        missing = lambda key: {k: v for k, v in valid.items() if k != key}
+        bad_cases = {
+            "empty_object": {},
+            "root_list": [],
+            "missing_schema": missing("SchemaVersion"),
+            "bad_schema": {**valid, "SchemaVersion": 1},
+            "bool_schema": {**valid, "SchemaVersion": True},
+            "missing_created_at": missing("CreatedAt"),
+            "missing_trivy": missing("Trivy"),
+            "bad_trivy_version": {**valid, "Trivy": {"Version": ""}},
+            "missing_artifact_name": missing("ArtifactName"),
+            "empty_artifact_name": {**valid, "ArtifactName": ""},
+            "missing_artifact_type": missing("ArtifactType"),
+            "bad_metadata": {**valid, "Metadata": []},
+            "missing_results": missing("Results"),
+            "results_object": {**valid, "Results": {}},
+            "result_not_object": {**valid, "Results": ["bad"]},
+            "result_missing_target": {**valid, "Results": [{"Class": "os-pkgs", "Type": "debian"}]},
+            "result_missing_class": {**valid, "Results": [{"Target": "x", "Type": "debian"}]},
+            "result_missing_type": {**valid, "Results": [{"Target": "x", "Class": "os-pkgs"}]},
+            "vulns_not_list": {
+                **valid,
+                "Results": [{"Target": "x", "Class": "os-pkgs", "Type": "debian", "Vulnerabilities": {}}],
+            },
+            "vuln_not_object": {
+                **valid,
+                "Results": [{"Target": "x", "Class": "os-pkgs", "Type": "debian", "Vulnerabilities": ["bad"]}],
+            },
+        }
+        base_vuln = valid["Results"][0]["Vulnerabilities"][0]
+        for field in ("VulnerabilityID", "PkgName", "InstalledVersion", "Severity"):
+            bad_vuln = dict(base_vuln)
+            bad_vuln.pop(field)
+            bad_cases[f"missing_{field}"] = {
+                **valid,
+                "Results": [{"Target": "x", "Class": "os-pkgs", "Type": "debian", "Vulnerabilities": [bad_vuln]}],
+            }
+        bad_cases["bad_severity"] = {
+            **valid,
+            "Results": [
+                {
+                    "Target": "x",
+                    "Class": "os-pkgs",
+                    "Type": "debian",
+                    "Vulnerabilities": [{**base_vuln, "Severity": "SEVERE"}],
+                }
+            ],
+        }
+        bad_cases["bad_fixed_version_type"] = {
+            **valid,
+            "Results": [
+                {
+                    "Target": "x",
+                    "Class": "os-pkgs",
+                    "Type": "debian",
+                    "Vulnerabilities": [{**base_vuln, "FixedVersion": 123}],
+                }
+            ],
+        }
+        for name, payload in bad_cases.items():
+            with self.subTest(case=name):
+                with self.assertRaises(ValueError):
+                    policy.evaluate_report(payload, self.kev_ids)
+
+    def test_report_cli_blocks_empty_object_and_accepts_valid_empty_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            kev_path = tmp_path / "kev.json"
+            kev_path.write_text(json.dumps(self.kev_catalog()), encoding="utf-8")
+            report_path = tmp_path / "report.json"
+            report_path.write_text("{}", encoding="utf-8")
+            bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools/check_image_vulns.py"),
+                    "--report",
+                    str(report_path),
+                    "--kev",
+                    str(kev_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("policy check error", bad.stderr)
+            self.assertNotIn("policy passed", bad.stdout)
+            report_path.write_text(json.dumps(base_report()), encoding="utf-8")
+            good = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools/check_image_vulns.py"),
+                    "--report",
+                    str(report_path),
+                    "--kev",
+                    str(kev_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(good.returncode, 0, good.stderr)
+            self.assertIn("0 vulnerabilities checked", good.stdout)
+
+    def test_wrapper_fails_closed_on_corrupted_trivy_report(self):
+        for mode in ("empty_object", "missing_results", "bad_vulns"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                self.write_stub_scripts(tmp_path / "bin")
+                marker = tmp_path / "trivy.marker"
+                env = os.environ.copy()
+                env.update(
+                    {
+                        "PATH": f"{tmp_path / 'bin'}:{env['PATH']}",
+                        "KEV_URL": "https://example.invalid/kev.json",
+                        "STUB_CURL_LOG": str(tmp_path / "curl.log"),
+                        "STUB_TRIVY_LOG": str(tmp_path / "trivy.log"),
+                        "STUB_TRIVY_MARKER": str(marker),
+                        "STUB_TRIVY_REPORT_MODE": mode,
+                    }
+                )
+                result = subprocess.run(
+                    ["bash", str(ROOT / "tools/check_image_security.sh"), "dummy-image"],
+                    cwd=ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("policy check error", result.stderr)
+                self.assertEqual(marker.read_text(encoding="utf-8").splitlines(), ["called"])
 
 
 if __name__ == "__main__":

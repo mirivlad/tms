@@ -7,6 +7,11 @@ It fails on:
     a non-empty FixedVersion), even if a CVE is listed in the exception file;
   * any CISA KEV vulnerability of any severity, even if previously excluded.
 
+Trivy reports are validated strictly before evaluation: required metadata,
+SchemaVersion 2, artifact fields, a Results list, result entries and
+vulnerability fields are checked so a corrupted or empty JSON object cannot be
+mistaken for a clean scan. A structurally valid report with no findings passes.
+
 KEV catalogs are validated strictly: required metadata, a positive integer
 count matching the vulnerabilities list, unique well-formed CVE IDs, and no
 empty or malformed entries. Any validation or download failure is fail-closed.
@@ -30,33 +35,85 @@ def load_json(path: str | Path) -> Any:
         return json.load(handle)
 
 
-def evaluate_report(report: dict[str, Any], kev_ids: set[str]) -> tuple[list[str], dict[str, int]]:
+VALID_SEVERITIES = {"UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"}
+
+
+def _require_non_empty_string(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be a non-empty string")
+    return value
+
+
+def validate_report(report: Any) -> None:
+    if not isinstance(report, dict):
+        raise ValueError("Trivy report root must be a JSON object")
+    schema_version = report.get("SchemaVersion")
+    if type(schema_version) is not int or schema_version != 2:
+        raise ValueError(f"Trivy report has missing or unsupported SchemaVersion: {schema_version!r}")
+    _require_non_empty_string(report.get("CreatedAt"), "Trivy report CreatedAt")
+    trivy = report.get("Trivy")
+    if not isinstance(trivy, dict):
+        raise ValueError("Trivy report missing Trivy metadata object")
+    _require_non_empty_string(trivy.get("Version"), "Trivy report Trivy.Version")
+    _require_non_empty_string(report.get("ArtifactName"), "Trivy report ArtifactName")
+    _require_non_empty_string(report.get("ArtifactType"), "Trivy report ArtifactType")
+    if not isinstance(report.get("Metadata"), dict):
+        raise ValueError("Trivy report Metadata must be an object")
+    results = report.get("Results")
+    if not isinstance(results, list):
+        raise ValueError("Trivy report Results must be a list")
+    for result_index, result in enumerate(results):
+        prefix = f"Trivy report Results[{result_index}]"
+        if not isinstance(result, dict):
+            raise ValueError(f"{prefix} must be an object")
+        for field in ("Target", "Class", "Type"):
+            _require_non_empty_string(result.get(field), f"{prefix}.{field}")
+        if "Vulnerabilities" not in result:
+            continue
+        vulnerabilities = result.get("Vulnerabilities")
+        if not isinstance(vulnerabilities, list):
+            raise ValueError(f"{prefix}.Vulnerabilities must be a list")
+        for vuln_index, vuln in enumerate(vulnerabilities):
+            vprefix = f"{prefix}.Vulnerabilities[{vuln_index}]"
+            if not isinstance(vuln, dict):
+                raise ValueError(f"{vprefix} must be an object")
+            for field in ("VulnerabilityID", "PkgName", "InstalledVersion"):
+                _require_non_empty_string(vuln.get(field), f"{vprefix}.{field}")
+            severity = _require_non_empty_string(vuln.get("Severity"), f"{vprefix}.Severity")
+            if severity not in VALID_SEVERITIES:
+                raise ValueError(f"{vprefix}.Severity has unsupported value {severity!r}")
+            for field in ("FixedVersion", "Status"):
+                if field in vuln and vuln[field] is not None and not isinstance(vuln[field], str):
+                    raise ValueError(f"{vprefix}.{field} must be a string")
+
+
+def evaluate_report(report: Any, kev_ids: set[str]) -> tuple[list[str], dict[str, int]]:
+    validate_report(report)
     failures: list[str] = []
     stats = {
         "vulnerabilities": 0,
         "fixed_high_critical": 0,
         "kev": 0,
     }
-    for result in report.get("Results", []) or []:
-        for vuln in result.get("Vulnerabilities", []) or []:
+    for result in report["Results"]:
+        for vuln in result.get("Vulnerabilities", []):
             stats["vulnerabilities"] += 1
-            vuln_id = str(vuln.get("VulnerabilityID", ""))
-            severity = str(vuln.get("Severity", "")).upper()
-            status = str(vuln.get("Status", "")).lower()
+            vuln_id = vuln["VulnerabilityID"]
+            severity = vuln["Severity"].upper()
+            status = str(vuln.get("Status", "") or "").lower()
             fixed_version = str(vuln.get("FixedVersion", "") or "")
             fixable = status == "fixed" or bool(fixed_version)
             if severity in {"HIGH", "CRITICAL"} and fixable:
                 stats["fixed_high_critical"] += 1
                 failures.append(
-                    f"fixable {severity} {vuln_id} in {vuln.get('PkgName', '?')} "
-                    f"(installed {vuln.get('InstalledVersion', '?')}, "
+                    f"fixable {severity} {vuln_id} in {vuln['PkgName']} "
+                    f"(installed {vuln['InstalledVersion']}, "
                     f"fixed {fixed_version or status or '?'})"
                 )
             if vuln_id.upper() in kev_ids:
                 stats["kev"] += 1
                 failures.append(
-                    f"KEV {vuln_id} ({severity or 'UNKNOWN'}) in "
-                    f"{vuln.get('PkgName', '?')} {vuln.get('InstalledVersion', '?')}"
+                    f"KEV {vuln_id} ({severity}) in {vuln['PkgName']} {vuln['InstalledVersion']}"
                 )
     return failures, stats
 
@@ -236,10 +293,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--report requires --kev")
         try:
             report = load_json(args.report)
+            report_failures, report_stats = evaluate_report(report, kev_ids)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(f"policy check error: {exc}", file=sys.stderr)
             return 2
-        report_failures, report_stats = evaluate_report(report, kev_ids)
         failures.extend(report_failures)
         print(
             "report: "
