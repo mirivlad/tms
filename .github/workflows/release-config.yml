@@ -10,6 +10,9 @@ on:
       - .github/workflows/edge-image.yml
       - .github/workflows/preview-release.yml
       - .github/workflows/release-config.yml
+      - .trivyignore.yaml
+      - tools/check_image_security.sh
+      - tools/check_image_vulns.py
   push:
     branches: [main]
     paths:
@@ -65,6 +68,24 @@ jobs:
           grep -Fq 'python3 tools/build_handbooks.py' .github/workflows/preview-release.yml
           grep -Fq 'build/handbooks/*.html' .github/workflows/preview-release.yml
           grep -Fq 'build/handbooks/*.pdf' .github/workflows/preview-release.yml
+          for workflow in .github/workflows/edge-image.yml .github/workflows/preview-release.yml; do
+            grep -Fq 'pull: true' "$workflow"
+            grep -Fq 'push-by-digest=true,name-canonical=true,push=true' "$workflow"
+            grep -Fq 'bash tools/check_image_security.sh' "$workflow"
+            grep -Fq 'docker buildx imagetools create' "$workflow"
+            if grep -Eq '^[[:space:]]+tags:' "$workflow"; then
+              echo "Image tags must only be promoted after the digest scan: $workflow" >&2
+              exit 1
+            fi
+            scan_line="$(grep -n -F 'bash tools/check_image_security.sh' "$workflow" | head -n1 | cut -d: -f1)"
+            promote_line="$(grep -n -F 'docker buildx imagetools create' "$workflow" | head -n1 | cut -d: -f1)"
+            test -n "$scan_line"
+            test -n "$promote_line"
+            test "$scan_line" -lt "$promote_line"
+          done
+          grep -Fq 'trivy image' tools/check_image_security.sh
+          grep -Fq -- '--ignorefile .trivyignore.yaml' tools/check_image_security.sh
+          grep -Fq -- '--image-src "$image_src"' tools/check_image_security.sh
           if grep -Eq 'ghcr\.io/.+:latest' .github/workflows/edge-image.yml .github/workflows/preview-release.yml; then
             echo 'latest must only be selected dynamically for stable releases.' >&2
             exit 1

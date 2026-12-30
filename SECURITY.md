@@ -10,6 +10,12 @@ Please do not open a public issue for a vulnerability that could expose user dat
 
 Include enough information to reproduce and understand the impact, but never include real production credentials or personal data.
 
+## Container image baseline
+
+The application image must use a supported PHP 8.3 Apache base updated to the current security patch, never a vulnerable runtime such as the PHP2Shell-affected build, and must not retain compiler/header build packages in the runtime. CI builds the final image with `--pull` and scans it with Trivy for HIGH/CRITICAL vulnerabilities, secrets and Dockerfile misconfigurations. Edge and release workflows build the multi-arch image once with `--pull`, push it by digest, scan that exact digest on both platforms before promoting any tags, and never rebuild after the scan.
+
+A separate policy scan without any ignore file (`--ignorefile ""` explicitly disables ignore loading) must pass: it blocks fixable HIGH/CRITICAL findings and any CISA KEV vulnerability of any severity, even if that CVE appears in an exception file. The CISA KEV catalog is downloaded fresh on every check run and validated for structure, CVE IDs and `count` consistency; download, empty or malformed catalog errors fail closed before scanning. Unfixed upstream findings may be accepted only in `.trivyignore.yaml`, scoped to explicit package PURLs/CVE (or configuration path) with evidence and an expiry date; expired exceptions fail both Trivy and the policy check. See [docs/IMAGE_SECURITY_AUDIT.md](docs/IMAGE_SECURITY_AUDIT.md) for the current audit, residual risks and review date.
+
 ## Security invariants
 
 The following rules are release blockers, not optional hardening:

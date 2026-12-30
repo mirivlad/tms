@@ -10,3 +10,5 @@ coverage
 tests
 docs
 *.log
+.trivyignore.yaml
+tools

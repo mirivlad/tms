@@ -62,19 +62,55 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish image
+      - name: Build release image by digest
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: true
+          pull: true
           platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/${{ github.repository }}:${{ steps.version.outputs.tag }}
-            ghcr.io/${{ github.repository }}:${{ steps.version.outputs.channel }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.77.0
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          base_url="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          mkdir -p /tmp/trivy-scan
+          cd /tmp/trivy-scan
+          curl -fsSLO "${base_url}/${archive}"
+          curl -fsSLO "${base_url}/trivy_${TRIVY_VERSION}_checksums.txt"
+          grep " ${archive}$" "trivy_${TRIVY_VERSION}_checksums.txt" | sha256sum -c -
+          sudo tar -xzf "${archive}" -C /usr/local/bin trivy
+
+      - name: Scan published artifact by digest before tag promotion
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          TRIVY_IMAGE_SRC: remote
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE_DIGEST"
+          echo "Scanning ghcr.io/${{ github.repository }}@${IMAGE_DIGEST}"
+          bash tools/check_image_security.sh "ghcr.io/${{ github.repository }}@${IMAGE_DIGEST}" "linux/amd64 linux/arm64"
+
+      - name: Promote tested digest to release tags
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$IMAGE_DIGEST"
+          docker buildx imagetools create \
+            --tag "ghcr.io/${{ github.repository }}:${{ steps.version.outputs.tag }}" \
+            --tag "ghcr.io/${{ github.repository }}:${{ steps.version.outputs.channel }}" \
+            "ghcr.io/${{ github.repository }}@${IMAGE_DIGEST}"
 
       - name: Verify public multi-arch manifest and anonymous pull
         env:
