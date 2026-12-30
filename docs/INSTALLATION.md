@@ -97,7 +97,7 @@ Set `APP_URL` to the public browser URL, not the Docker service name.
 
 Create a Stack from `compose.portainer.yaml` or paste its contents. Define `APP_URL`, `APP_TIMEZONE`, `APP_LOCALE`, `DB_PASS`, `SESSION_SECURE` and optionally `TMS_PORT` in the Stack environment.
 
-The file is pinned to `ghcr.io/mirivlad/tms:v0.8.1`. Set `TMS_IMAGE` only when you deliberately want another version, `latest`, `edge`, or an immutable `sha-*` build.
+The file is pinned to `ghcr.io/mirivlad/tms:v0.8.2`. Set `TMS_IMAGE` only when you deliberately want another version, `latest`, `edge`, or an immutable `sha-*` build.
 
 After deployment, open the `app` container console and run `php bin/create-admin.php ...` for the first account.
 
@@ -148,6 +148,10 @@ Native development is supported, but Docker/Apache is the reference runtime. Run
 TMS application images use the latest supported PHP 8.3 Apache image on Debian 13 (trixie), remove compiler/header build packages from the runtime, and ship the locked production Composer dependencies checked by `composer audit --locked --no-dev`. CI builds the final image with `--pull` and scans it with Trivy for HIGH/CRITICAL vulnerabilities, secrets and Dockerfile misconfigurations. Edge and release workflows build the multi-arch image once with `--pull`, push it by digest, scan that exact digest on `linux/amd64` and `linux/arm64` before promoting tags, and do not rebuild after scanning.
 
 A separate scan without any ignore file (`--ignorefile ""`) must pass: it blocks fixable HIGH/CRITICAL findings and any CISA KEV vulnerability of any severity, even if the CVE was previously excepted. The current CISA KEV catalog is downloaded on every run and validated for structure and `count` consistency; download or catalog errors fail closed. Unfixed upstream findings are accepted only in `.trivyignore.yaml` with explicit package PURLs/CVE, evidence and an expiry date, after which CI fails until re-audited. The current review date is 2027-03-31. Deployment uses the supported MariaDB 11.4 LTS image; upstream database image findings and residual risks are recorded in [IMAGE_SECURITY_AUDIT.md](IMAGE_SECURITY_AUDIT.md).
+
+### Patch release 0.8.2
+
+This security-focused patch release updates the application image to PHP 8.3.38 on Debian 13 (trixie), removes compiler/header build packages from the runtime, and refreshes the container security gate: CI and publish workflows scan the exact image digest on `linux/amd64` and `linux/arm64` with Trivy, validate Trivy reports, download and validate the current CISA KEV catalog on every run, block fixable HIGH/CRITICAL and KEV findings, and accept unfixed Debian trixie findings only through package-scoped exceptions with evidence and expiry. The MariaDB 11.4 LTS deployment image was re-audited and left unchanged because newer LTS images did not remove fixable upstream findings. No database migration is required. Use `ghcr.io/mirivlad/tms:v0.8.2` when pinning the stable image; update all TMS application and worker services together.
 
 ### Patch release 0.8.1
 
